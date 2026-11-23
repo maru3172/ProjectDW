@@ -18,10 +18,11 @@ namespace ProjectDW.Combat
         [SerializeField] BattleHud hud;
         [SerializeField] CinemachineCamera cameraRig;
         public CombatModel Model { get; } = new CombatModel();
+        public BattleStage Stage => stage;
         public event Action Changed;
         public bool Paused { get; private set; }
         public bool SoundEnabled { get; private set; } = true;
-        public string LastMessage { get; private set; } = "두 색을 섞어 잉크짐승에 맞서세요.";
+        public string LastMessage { get; private set; } = "색을 채우거나 섞어 터뜨리세요.";
         public string LastJudgment { get; private set; } = "";
         public MixRecipe AppliedPaint { get; private set; }
         public int FocusedColor { get; private set; }
@@ -43,8 +44,9 @@ namespace ProjectDW.Combat
         {
             if(!stage || !hud) { Debug.LogError("[ProjectDW] Prototype references are missing.",this); enabled=false; return; }
             Model.SetFormation(FormationScreen.SelectedParty);
+            Model.SetMap(stage.Map);
             Model.StartBattle();
-            CreateAudio(); hud.Initialize(this); stage.SetParty(Model.Palette); Refresh();
+            CreateAudio(); hud.Initialize(this); stage.SetParty(Model.Palette); stage.SetEncounter(Model); SelectNextPainter(); Refresh();
         }
         void Update()
         {
@@ -71,13 +73,15 @@ namespace ProjectDW.Combat
             {
                 bool left=(keyboard?.leftArrowKey.wasPressedThisFrame??false)||(pad?.dpad.left.wasPressedThisFrame??false);
                 bool right=(keyboard?.rightArrowKey.wasPressedThisFrame??false)||(pad?.dpad.right.wasPressedThisFrame??false);
-                if(left||right) { FocusedColor=(FocusedColor+(left?3:1))%4; Refresh(); }
+                if(left||right) CyclePainter(left?-1:1);
                 bool select=(keyboard?.enterKey.wasPressedThisFrame??false)||(pad?.buttonSouth.wasPressedThisFrame??false);
-                if(select) { if(Model.Finished) Proceed(); else ChooseColor((Pigment)FocusedColor); }
+                if(select) Proceed();
                 if((keyboard?.spaceKey.wasPressedThisFrame??false)||(pad?.buttonWest.wasPressedThisFrame??false)) Proceed();
                 if((keyboard?.escapeKey.wasPressedThisFrame??false)||(pad?.buttonEast.wasPressedThisFrame??false)) Back();
                 if(keyboard!=null)
                 {
+                    if(keyboard.qKey.wasPressedThisFrame) CycleTarget(-1);
+                    if(keyboard.eKey.wasPressedThisFrame) CycleTarget(1);
                     if(keyboard.digit1Key.wasPressedThisFrame) ChooseColor(Pigment.Red);
                     if(keyboard.digit2Key.wasPressedThisFrame) ChooseColor(Pigment.Yellow);
                     if(keyboard.digit3Key.wasPressedThisFrame) ChooseColor(Pigment.Blue);
@@ -94,14 +98,47 @@ namespace ProjectDW.Combat
         public void ChooseColor(Pigment color)
         {
             if(Paused) return;
+            if(Model.Selected.Count==1 && Model.Selected[0]==color) return;
             if(!Model.ToggleColor(color)) return;
             FocusedColor=(int)color; Play(click);
             Refresh();
+        }
+        public void CyclePainter(int direction)
+        {
+            if(Paused || Model.Phase != BattlePhase.Choose) return;
+            for(int i=1;i<=4;i++)
+            {
+                var color=(Pigment)((FocusedColor+i*direction+8)%4);
+                if(!Model.CanAct(color)) continue;
+                if(Model.Selected.Count>0) Model.CancelLastColor();
+                ChooseColor(color); return;
+            }
         }
         public void ChooseRecipe(int index)
         {
             if(Paused || index<0 || index>=CombatModel.Recipes.Count || !Model.SelectRecipe(CombatModel.Recipes[index])) return;
             Play(click); Refresh();
+        }
+        public void ChooseTarget(int index)
+        { if(Paused || !Model.SelectTarget(index)) return; stage.SelectEnemy(index); Play(click); Refresh(); }
+        void CycleTarget(int direction)
+        {
+            for(int i=1;i<=Model.Enemies.Count;i++)
+            {
+                int index=(Model.TargetIndex+i*direction+Model.Enemies.Count)%Model.Enemies.Count;
+                if(Model.Enemies[index].Alive) { ChooseTarget(index); return; }
+            }
+        }
+        void SelectNextPainter()
+        {
+            if(Model.Selected.Count != 0) return;
+            foreach(var color in Model.Palette) if(Model.CanAct(color)) { Model.ToggleColor(color); FocusedColor=(int)color; break; }
+        }
+        public void Wait()
+        {
+            if(Paused || !Model.Wait()) return;
+            LastMessage="붓을 쉬며 물감 농도를 유지합니다.";
+            StartCoroutine(Present(default, false));
         }
         public void Proceed()
         {
@@ -117,6 +154,13 @@ namespace ProjectDW.Combat
             }
             else if(Model.Phase==BattlePhase.Timing) QueueAttackInput();
             else if(Model.Phase==BattlePhase.Enemy) QueueDefenseInput();
+            else if(Model.Phase==BattlePhase.RoundCleared)
+            {
+                if(!Model.AdvanceRound()) return;
+                AppliedPaint=null; LastJudgment="";
+                LastMessage=$"{Model.Round}라운드 · {(Model.IsBossRound ? Model.Location.Boss : "잡몹전")}";
+                stage.SetEncounter(Model); SelectNextPainter(); Refresh();
+            }
             else if(Model.Finished) Restart(false);
         }
         void QueueAttackInput()
@@ -142,61 +186,75 @@ namespace ProjectDW.Combat
             ResolvedTurns++;
             AppliedPaint = result.Recipe;
             LastJudgment=grade==TimingGrade.Perfect?"정확한 타격 · 피해 +6":grade==TimingGrade.Good?"타이밍 성공 · 피해 +3":"타이밍을 놓쳤어요 · 기본 효과 발동";
-            LastMessage=$"{result.Recipe.Move} · {result.Outgoing} 피해"+
+            LastMessage=$"{Expeditions.PainterName(result.Actor)} · "+(result.Recipe != null ? $"{result.Recipe.Name} 발동 · " : $"{Expeditions.ColorName(result.Actor)} {Model.Target.PaintPercent:0}% · ")+$"{result.Outgoing} 피해"+
                 (result.BrokeGuard?" · 방어 파괴":"")+
                 (result.Healed>0?$" · 체력 {result.Healed} 회복":"");
-            Play(hit); Refresh(); StartCoroutine(Present(result));
+            Play(hit); Refresh(); stage.ShowAllyEffect(result); hud.ShowImpact(result); StartCoroutine(Present(result));
         }
-        IEnumerator Present(TurnResult result)
+        IEnumerator Present(TurnResult result, bool showAttack = true)
         {
-            yield return stage.FinishPlayerSwing(result);
+            if(showAttack) yield return stage.FinishPlayerSwing(result, true, Model.Target.PaintPercent);
             while(Paused) yield return null;
             Model.CompletePlayerAction();
-            if (Model.Phase == BattlePhase.Enemy)
+            stage.SyncEnemies(Model);
+            while (Model.Phase == BattlePhase.Enemy)
             {
                 var intent = Model.Intent;
+                stage.SelectEnemy(IndexOfActingEnemy());
+                var defender=Model.Defender;
+                stage.SetDefender(Model.DefenderIndex);
+                var enemyResult=new TurnResult(null,TimingGrade.Miss,0,Model.IncomingDamage,0,Model.ActingEnemy.Stopped,false,defender.Color,IndexOfActingEnemy());
                 enemyStarted = Time.unscaledTimeAsDouble;
                 defenseGrade = null;
                 LastJudgment = "";
-                LastMessage = $"잉크짐승의 턴 · {intent.Name}";
+                LastMessage = $"{Model.ActingEnemy.Name} → {defender.Name} · {intent.Name}";
                 Refresh();
                 var defense = TimingGrade.Miss;
                 bool impactDelivered = false;
                 TimingGrade ApplyImpact()
                 {
                     impactDelivered = true;
-                    return defense = OnEnemyImpact(intent, result);
+                    return defense = OnEnemyImpact(intent, enemyResult);
                 }
-                yield return stage.PlayEnemyAction(intent, result, () => EnemyElapsed, () => AwaitingDefenseInput, ApplyImpact);
+                yield return stage.PlayEnemyAction(intent, enemyResult, () => EnemyElapsed, () => AwaitingDefenseInput, ApplyImpact);
                 while (Paused) yield return null;
                 if (!impactDelivered) ApplyImpact();
-                if (defense == TimingGrade.Perfect)
+                if (defense != TimingGrade.Miss && !intent.Ranged)
                 {
-                    yield return stage.PlayCounter(result, () =>
+                    yield return stage.PlayCounter(enemyResult, () =>
                     {
-                        if (!Model.ApplyCounter()) return;
-                        LastMessage = $"반격 · {CombatModel.CounterDamage} 피해";
+                        if (!Model.ApplyCounter(out var counter)) return default;
+                        stage.ShowAllyEffect(counter); hud.ShowImpact(counter);
+                        LastMessage = $"반격 · {counter.Outgoing} 피해";
                         Play(hit);
                         Refresh();
+                        return counter;
                     });
-                    if (Model.ApplyCounter()) Refresh();
                 }
                 Model.CompleteResolution();
+                stage.SyncEnemies(Model);
             }
             if(Model.Finished)
             {
-                LastMessage=Model.Phase==BattlePhase.Won?$"{Model.Turn+1}턴 만에 잉크짐승을 그림일기에 담았어요.":"붓을 내려놓았다. 다른 색을 데려가 볼까요?";
+                LastMessage=Model.Phase==BattlePhase.Won?$"{Model.Location.Name}의 세 라운드를 모두 그려냈어요.":"원정대가 쓰러졌어요. 다시 준비해 볼까요?";
                 if(Model.Phase==BattlePhase.Won) Play(win);
+            }
+            else if(Model.Phase==BattlePhase.RoundCleared) LastMessage=$"{Model.Round}라운드 완료 · 다음 라운드에 생존한 화가 체력 +8";
+            else if(Model.Phase==BattlePhase.Choose)
+            {
+                SelectNextPainter(); stage.SelectEnemy(Model.TargetIndex);
             }
             Refresh();
         }
+        int IndexOfActingEnemy()
+        { for(int i=0;i<Model.Enemies.Count;i++) if(ReferenceEquals(Model.Enemies[i],Model.ActingEnemy)) return i; return 0; }
         TimingGrade OnEnemyImpact(EnemyIntent intent, TurnResult result)
         {
             var defense = Model.CanDefend ? defenseGrade ?? TimingGrade.Miss : TimingGrade.Miss;
             if (!Model.ApplyEnemyAction(defense)) return TimingGrade.Miss;
             if (defense != TimingGrade.Miss)
             {
-                LastMessage = defense == TimingGrade.Perfect ? "정확한 패링 · 반격!" : "패링 · 피해를 막았어요.";
+                LastMessage = intent.Ranged ? $"{Model.Defender.Name} · 원거리 공격 막기!" : $"{Model.Defender.Name} · 패링 성공 · 반격!";
                 Play(parry);
             }
             else if (intent.Guard)
@@ -220,10 +278,14 @@ namespace ProjectDW.Combat
                 return;
             }
             if (!Model.Restart(false)) return;
-            LastMessage = "같은 팔레트로 다시 숲에 들어왔어요.";
+            LastMessage = $"같은 원정대로 {Model.Location.Name}에 다시 들어왔어요.";
             AppliedPaint = null;
             stage.ClearPaint();
-            LastJudgment=""; ResolvedTurns=0; stage.SetParty(Model.Palette); Play(click); Refresh();
+            LastJudgment=""; ResolvedTurns=0; stage.SetParty(Model.Palette); stage.SetEncounter(Model); SelectNextPainter(); Play(click); Refresh();
+        }
+        public void ReturnToFormation()
+        {
+            if (!FormationScreen.OpenFormation()) Debug.LogError("[ProjectDW] Formation scene is missing from the build.", this);
         }
         public void SetPaused(bool paused)
         {
@@ -238,7 +300,12 @@ namespace ProjectDW.Combat
         double pauseAt;
         public void ToggleSound()
         { SoundEnabled=!SoundEnabled; if(sfx) sfx.mute=!SoundEnabled; if(ambient) ambient.mute=!SoundEnabled; Refresh(); }
-        void Refresh() => Changed?.Invoke();
+        void Refresh()
+        {
+            if(stage) stage.ShowPainterHealth(Model,(Pigment)FocusedColor);
+            if(stage) stage.ShowEnemyHealth(Model);
+            Changed?.Invoke();
+        }
         AudioClip Tone(string label,float frequency,float seconds,float endFrequency=0)
         {
             const int rate=22050; int count=(int)(seconds*rate); var samples=new float[count]; double phase=0;

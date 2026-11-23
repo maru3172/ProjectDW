@@ -18,6 +18,9 @@ namespace ProjectDW.UI
         public const string BattleScene = "PastelPrototype";
         static IReadOnlyList<Pigment> selectedParty;
         public static IReadOnlyList<Pigment> SelectedParty => selectedParty;
+        public static MapId SelectedMap { get; private set; }
+        readonly Button[] mapButtons = new Button[3];
+        TMP_Text mapTitle, mapDescription, bossName;
 
         [SerializeField] BattleStage stage;
         [SerializeField] TMP_FontAsset font;
@@ -33,7 +36,7 @@ namespace ProjectDW.UI
         bool loading;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetParty() { selectedParty = null; }
+        static void ResetParty() { selectedParty = null; SelectedMap=MapId.MistForest; }
 
         public static bool OpenFormation()
         {
@@ -54,6 +57,7 @@ namespace ProjectDW.UI
             }
             Formation.SetFormation(selectedParty);
             Build();
+            PreviewMap();
             Refresh();
         }
 
@@ -69,6 +73,8 @@ namespace ProjectDW.UI
             if ((key?.enterKey.wasPressedThisFrame ?? false) || (pad?.buttonSouth.wasPressedThisFrame ?? false)) Toggle((Pigment)focus);
             if ((key?.spaceKey.wasPressedThisFrame ?? false) || (pad?.buttonWest.wasPressedThisFrame ?? false)) EnterBattle();
             if (key == null) return;
+            if(key.qKey.wasPressedThisFrame) ChooseMap((MapId)(((int)SelectedMap+2)%3));
+            if(key.eKey.wasPressedThisFrame) ChooseMap((MapId)(((int)SelectedMap+1)%3));
             if (key.digit1Key.wasPressedThisFrame) Toggle(Pigment.Red);
             if (key.digit2Key.wasPressedThisFrame) Toggle(Pigment.Yellow);
             if (key.digit3Key.wasPressedThisFrame) Toggle(Pigment.Blue);
@@ -90,14 +96,15 @@ namespace ProjectDW.UI
         public void EnterBattle()
         {
             if (loading || !enter || Formation.Palette.Count != 3) return;
-            if (!Application.CanStreamedLevelBeLoaded(BattleScene))
+            string scene=Expeditions.Get(SelectedMap).Scene;
+            if (!Application.CanStreamedLevelBeLoaded(scene))
             {
                 selection.text = "전투 씬을 불러올 수 없어요.";
                 return;
             }
             var previous = selectedParty;
             selectedParty = new List<Pigment>(Formation.Palette).AsReadOnly();
-            if (SceneManager.LoadSceneAsync(BattleScene) == null)
+            if (SceneManager.LoadSceneAsync(scene) == null)
             {
                 selectedParty = previous;
                 selection.text = "전투 씬을 불러올 수 없어요.";
@@ -105,6 +112,16 @@ namespace ProjectDW.UI
             }
             loading = true;
             enter.interactable = false;
+        }
+        public void ChooseMap(MapId map)
+        {
+            if(loading || map < MapId.MistForest || map > MapId.Village) return;
+            SelectedMap=map; PreviewMap(); Refresh();
+        }
+        void PreviewMap()
+        {
+            stage.SetMap(SelectedMap);
+            var preview=new CombatModel(); preview.SetMap(SelectedMap); preview.StartBattle(); stage.SetEncounter(preview);
         }
 
         void Build()
@@ -122,9 +139,16 @@ namespace ProjectDW.UI
             Transform Panel(string name, float x, float y, float right, float top)
                 => BattleHud.CreatePanel(panelSprite, name, root.transform, new Vector2(x,y), new Vector2(right,top), Palette.Paper).transform;
 
-            Label("Title", root.transform, .048f, .865f, .62f, .973f, "안개숲 원정 준비", 52, Palette.Paper);
+            mapTitle=Label("Title", root.transform, .048f, .865f, .62f, .973f, "원정 준비", 52, Palette.Paper);
             Label("Formation instructions", root.transform, .05f, .815f, .7f, .865f,
-                "적의 행동을 살피고 세 화가를 골라 숲으로 들어가세요.", 23, Palette.Moon);
+                "맵과 세 화가를 선택하세요.", 23, Palette.Moon);
+            var maps=Panel("Map selection",.62f,.735f,.95f,.87f);
+            for(int i=0;i<3;i++)
+            {
+                var map=(MapId)i; float x=.04f+i*.31f;
+                mapButtons[i]=BattleHud.CreateButton(font,panelSprite,"Map "+i,maps,new Vector2(x,.15f),new Vector2(x+.29f,.85f),Expeditions.Get(map).Name,Palette.Moon,()=>ChooseMap(map),out var label);
+                label.fontSize=24;
+            }
 
             var party = Panel("Party selection", .05f,.065f,.59f,.365f);
             Label("Party title", party, .045f,.84f,.78f,.97f,"원정대 편성",26,Palette.Wine);
@@ -144,20 +168,20 @@ namespace ProjectDW.UI
             enterLabel.color = Palette.Paper;
 
             var enemy = Panel("Enemy dossier", .62f,.065f,.95f,.365f);
-            Label("Enemy title",enemy,.07f,.81f,.93f,.97f,"잉크짐승",27,Palette.Wine);
-            Label("Enemy health",enemy,.07f,.67f,.93f,.81f,$"체력 {CombatModel.MaxEnemyHealth} / {CombatModel.MaxEnemyHealth}  ·  경계 중",20,Palette.Ink);
-            for (int i = 0; i < CombatModel.EnemyIntents.Count; i++)
-            {
-                var intent = CombatModel.EnemyIntents[i];
-                string effect = intent.Guard ? "받는 피해 감소" : $"{intent.Damage} 피해";
-                float bottom = .53f - i * .143f;
-                Label($"Enemy action {i}",enemy,.07f,bottom,.93f,bottom+.14f,$"{intent.Name}  ·  {effect}",20,Palette.Ink);
-            }
+            Label("Expedition title",enemy,.07f,.81f,.93f,.97f,"세 장의 그림일기",27,Palette.Wine);
+            mapDescription=Label("Map description",enemy,.07f,.64f,.93f,.81f,"",20,Palette.Ink);
+            Label("Round one",enemy,.07f,.47f,.93f,.63f,"1라운드 · 잡몹 2마리",22,Palette.Ink);
+            Label("Round two",enemy,.07f,.30f,.93f,.46f,"2라운드 · 잡몹 3마리",22,Palette.Ink);
+            bossName=Label("Round boss",enemy,.07f,.09f,.93f,.29f,"",22,Palette.Wine);
         }
 
         void Refresh()
         {
             stage.SetParty(Formation.Palette);
+            var location=Expeditions.Get(SelectedMap);
+            mapTitle.text=location.Name+" 원정 준비"; mapDescription.text=location.Description;
+            bossName.text="3라운드 · "+location.Boss;
+            for(int i=0;i<3;i++) mapButtons[i].image.color=i==(int)SelectedMap ? Palette.Gold : Palette.Moon;
             UpdateCards();
             selection.text = $"{Formation.Palette.Count} / 3 선택";
             enter.interactable = Formation.Palette.Count == 3;

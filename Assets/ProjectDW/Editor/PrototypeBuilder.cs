@@ -22,6 +22,27 @@ namespace ProjectDW.Editor
     {
         public const string ScenePath="Assets/ProjectDW/Scenes/PastelPrototype.unity";
         public const string FormationPath="Assets/ProjectDW/Scenes/PastelFormation.unity";
+        [MenuItem("ProjectDW/Set Up Three Maps")]
+        public static string EnsureExpeditionScenes()
+        {
+            if(EditorApplication.isPlaying) throw new System.InvalidOperationException("Stop Play Mode first.");
+            if(EditorSceneManager.GetActiveScene().isDirty) throw new System.InvalidOperationException("Save the current scene first.");
+            foreach(var map in Expeditions.Maps)
+            {
+                string destination="Assets/ProjectDW/Scenes/"+map.Scene+".unity";
+                bool exists=File.Exists(destination);
+                var scene=EditorSceneManager.OpenScene(exists ? destination : ScenePath);
+                var stage=Object.FindAnyObjectByType<BattleStage>();
+                stage.SetMap(map.Id);
+                EditorSceneManager.MarkSceneDirty(scene);
+                if(!EditorSceneManager.SaveScene(scene,destination)) throw new System.InvalidOperationException("Could not save "+destination);
+            }
+            var scenes=new[]{new EditorBuildSettingsScene(FormationPath,true)}.Concat(Expeditions.Maps.Select(map=>new EditorBuildSettingsScene("Assets/ProjectDW/Scenes/"+map.Scene+".unity",true))).ToArray();
+            EditorBuildSettings.scenes=scenes.Concat(EditorBuildSettings.scenes.Where(existing=>!scenes.Any(scene=>scene.path==existing.path))).ToArray();
+            EditorSceneManager.OpenScene(FormationPath);
+            AssetDatabase.SaveAssets();
+            return "Independent maps ready: MistForest, Snowfield, Village; three rounds per map.";
+        }
         [MenuItem("ProjectDW/Create or Open Prototype")]
         public static string Create()
         {
@@ -169,7 +190,7 @@ namespace ProjectDW.Editor
             if(EditorApplication.isPlaying) throw new System.InvalidOperationException("Stop Play Mode before building.");
             Directory.CreateDirectory("Builds/Windows");
             var report=BuildPipeline.BuildPlayer(new BuildPlayerOptions
-            { scenes=new[]{FormationPath,ScenePath},locationPathName="Builds/Windows/ProjectDW.exe",target=BuildTarget.StandaloneWindows64,options=BuildOptions.Development });
+            { scenes=new[]{FormationPath}.Concat(Expeditions.Maps.Select(map=>"Assets/ProjectDW/Scenes/"+map.Scene+".unity")).ToArray(),locationPathName="Builds/Windows/ProjectDW.exe",target=BuildTarget.StandaloneWindows64,options=BuildOptions.Development });
             if(report.summary.result!=BuildResult.Succeeded) throw new System.InvalidOperationException($"Build failed: {report.summary.result}, {report.summary.totalErrors} errors.");
             return $"Succeeded | errors={report.summary.totalErrors} | bytes={report.summary.totalSize} | Builds/Windows/ProjectDW.exe";
         }

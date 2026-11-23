@@ -839,6 +839,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ProjectDW.Presentation.BattleStage
   stageCamera: {fileID: 1226703222}
   paperMaterial: {fileID: 2100000, guid: 28da9b39d758b7d44936300453375ff0, type: 2}
+  map: 0
 --- !u!4 &1214372075
 Transform:
   m_ObjectHideFlags: 0
