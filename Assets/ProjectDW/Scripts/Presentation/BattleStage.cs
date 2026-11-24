@@ -15,12 +15,15 @@ namespace ProjectDW.Presentation
         public static readonly Color Paper = Hex("#F8F1DF"), Ink = Hex("#302737"), Muted = Hex("#897A87"),
             Wine = Hex("#783C48"), Gold = Hex("#ECC365"), Ground = Hex("#535369"),
             Forest = Hex("#33394E"), Sky = Hex("#66617F"), Moon = Hex("#EAC9AE"), Skin = Hex("#E1B79F"), HealthEmpty = Hex("#17141B");
-        static readonly Color[] Pigments = { Hex("#DD8276"), Hex("#ECC365"), Hex("#8BAECB"), Hex("#FDF9ED") };
+        static readonly Color[] Pigments = { Hex("#DD8276"), Hex("#ECC365"), Hex("#8BAECB"), Hex("#FDF9ED"), Hex("#D9935F"), Hex("#91AA79"), Hex("#AC91BB") };
         static readonly Color[] Mixes = { Hex("#E9A061"), Hex("#A7B875"), Hex("#B499C8"),
-            Hex("#E6A5B2"), Hex("#F4D997"), Hex("#ABD3D9") };
-        public static Color PigmentColor(Pigment color) => Pigments[Mathf.Clamp((int)color, 0, 3)];
+            Hex("#E6A5B2"), Hex("#F4D997"), Hex("#ABD3D9"),
+            Hex("#D97863"), Hex("#DDB65D"), Hex("#A68976"), Hex("#E3BA9C"), Hex("#D69486"),
+            Hex("#B4C577"), Hex("#71AAA1"), Hex("#BAD1B4"), Hex("#BC789E"), Hex("#AD9867"),
+            Hex("#777FAD"), Hex("#C8B2D1"), Hex("#A5AC6B"), Hex("#A07468"), Hex("#687963") };
+        public static Color PigmentColor(Pigment color) => Pigments[Mathf.Clamp((int)color, 0, Pigments.Length-1)];
         public static Color MixColor(MixRecipe recipe)
-        { if(recipe!=null && recipe.First==recipe.Second) return PigmentColor(recipe.First); for (int i=0;i<CombatModel.Recipes.Count;i++) if (CombatModel.Recipes[i] == recipe) return Mixes[i]; return Gold; }
+        { if(recipe!=null && recipe.First==recipe.Second) return PigmentColor(recipe.First); for (int i=0;i<CombatModel.Recipes.Count;i++) if (CombatModel.Recipes[i] == recipe) return i<Mixes.Length ? Mixes[i] : Color.Lerp(PigmentColor(recipe.First),PigmentColor(recipe.Second),.5f); return Gold; }
         public static Color ReactionColor(MixReaction reaction)
         {
             if(reaction.IsPure) return PigmentColor(reaction.BaseColor);
@@ -59,6 +62,18 @@ namespace ProjectDW.Presentation
         readonly List<Transform> motes = new List<Transform>();
         readonly List<Transform> paintSpots = new List<Transform>();
         readonly List<Transform> droplets = new List<Transform>();
+        sealed class PaintVisual
+        {
+            public readonly List<Transform> Spots=new List<Transform>();
+            public readonly List<Transform> Beads=new List<Transform>();
+            public Transform Ring, Burning, Binding, Fracture;
+            public Mesh RingMesh;
+            public Material Material;
+            public float Density;
+            public Pigment Color;
+        }
+        readonly List<PaintVisual> paintVisuals=new List<PaintVisual>();
+        readonly Dictionary<string,Transform> reactionAccents=new Dictionary<string,Transform>();
         Transform world, enemy;
         Transform impactCue;
         MeshRenderer cueSpark;
@@ -107,7 +122,7 @@ namespace ProjectDW.Presentation
             if (world) Release(world.gameObject);
             foreach (var obj in owned) if (obj) Release(obj);
             owned.Clear(); materials.Clear(); heroes.Clear(); homes.Clear(); brushes.Clear(); motes.Clear();
-            allyEffects.Clear();
+            allyEffects.Clear(); paintVisuals.Clear(); reactionAccents.Clear();
             wetPaintMaterial=null;
             paintSpots.Clear(); droplets.Clear(); enemyRoots.Clear(); world = null; attacker = -1; playingEnemyAction = false;
             painterHealthRings.Clear(); painterHealthArcs.Clear(); painterSelections.Clear(); painterHealthMeshes.Clear();
@@ -349,7 +364,174 @@ namespace ProjectDW.Presentation
                 }
             }
             SelectEnemy(model.TargetIndex);
+            BuildPaintVisuals();
             ClearPaint();
+        }
+
+        void BuildPaintVisuals()
+        {
+            foreach(var visual in paintVisuals)
+            {
+                if(visual.Material) { owned.Remove(visual.Material); Release(visual.Material); }
+            }
+            paintVisuals.Clear();
+            for(int i=0;i<enemyRoots.Count;i++)
+            {
+                var root=enemyRoots[i]; var visual=new PaintVisual();
+                visual.Material=new Material(paperMaterial) { name="Matte stacked pigment "+i,hideFlags=HideFlags.DontSave };
+                visual.Material.SetFloat("_Cull",0); owned.Add(visual.Material);
+                foreach(var child in root.GetComponentsInChildren<Transform>(true)) if(child.name=="Paint on inkbeast") visual.Spots.Add(child);
+                visual.Ring=MakeHealthRing("Pigment concentration",root,1.05f,.98f,Palette.Gold,out visual.RingMesh);
+                visual.Ring.localPosition=new Vector3(0,.055f,0);
+                visual.Ring.GetComponent<MeshRenderer>().sharedMaterial=visual.Material;
+                for(int bead=0;bead<6;bead++)
+                {
+                    var drop=Ellipse("Dense pigment bead",root,Vector3.zero,new Vector2(.075f,.12f),Palette.Gold,10);
+                    drop.GetComponent<MeshRenderer>().sharedMaterial=visual.Material; drop.gameObject.SetActive(false); visual.Beads.Add(drop);
+                }
+                visual.Burning=Root("Residual pigment embers",root,new Vector3(0,.35f,-.4f));
+                visual.Binding=Root("Suppression vines",root,new Vector3(0,.25f,-.4f));
+                visual.Fracture=Root("Exposed ink fractures",root,new Vector3(0,1,-.45f));
+                for(int f=0;f<6;f++)
+                {
+                    Polygon("Matte ember",visual.Burning,Vector3.zero,Palette.PigmentColor(Pigment.Orange),new Vector2(-.055f,-.1f),new Vector2(.08f,-.05f),new Vector2(.03f,.22f),new Vector2(-.04f,.08f));
+                    var vine=Polygon("Binding stroke",visual.Binding,new Vector3((f%3-1)*.32f,0,-.01f*f),Palette.PigmentColor(Pigment.Green),new Vector2(-.04f,-.35f),new Vector2(.05f,-.35f),new Vector2(.14f,.05f),new Vector2(.03f,.5f),new Vector2(-.1f,.7f),new Vector2(-.07f,.15f));
+                    vine.localRotation=Quaternion.Euler(0,0,(f%2==0 ? -1 : 1)*25);
+                    var crack=Polygon("Persistent weak point",visual.Fracture,new Vector3((f%3-1)*.22f,(f/3-.5f)*.25f,-.01f*f),Palette.PigmentColor(Pigment.Purple),new Vector2(-.025f,-.3f),new Vector2(.04f,-.06f),new Vector2(-.08f,.1f),new Vector2(.04f,.38f),new Vector2(.01f,.1f),new Vector2(.1f,-.05f),new Vector2(.02f,-.3f));
+                    crack.localRotation=Quaternion.Euler(0,0,-35+f*29);
+                }
+                visual.Burning.gameObject.SetActive(false); visual.Binding.gameObject.SetActive(false); visual.Fracture.gameObject.SetActive(false);
+                paintVisuals.Add(visual);
+            }
+        }
+        void UpdatePaintVisuals(float clock)
+        {
+            if(encounter==null) return;
+            for(int i=0;i<paintVisuals.Count && i<encounter.Enemies.Count;i++)
+            {
+                var visual=paintVisuals[i]; var target=encounter.Enemies[i];
+                if(target.Paint.HasValue) visual.Color=target.Paint.Value;
+                else if(target.Burn>0 && visual.Density<.01f) visual.Color=Pigment.Orange;
+                float wanted=target.Paint.HasValue ? (float)(target.PaintPercent/100) : 0;
+                float previous=visual.Density;
+                visual.Density=Mathf.MoveTowards(previous,wanted,Time.unscaledDeltaTime*1.65f);
+                float density=visual.Density;
+                // Matte pigment gets deeper, never emissive. No bloom, screen flash, or strobing.
+                var pigment=Palette.PigmentColor(visual.Color);
+                Color.RGBToHSV(pigment,out float h,out float saturation,out float value);
+                var rich=Color.HSVToRGB(h,Mathf.Min(.72f,saturation*1.25f),Mathf.Min(.88f,value));
+                if(visual.Color==Pigment.White) rich=Palette.Hex("#D8C9B3");
+                var ink=Color.Lerp(Palette.Hex("#A39AA6"),rich,.2f+.8f*density);
+                visual.Material.SetColor("_BaseColor",ink);
+                visual.Ring.gameObject.SetActive(density>.005f && target.Alive);
+                if(Mathf.Abs(previous-density)>.0001f)
+                    FillRing(visual.RingMesh,density,1.05f,.99f-.12f*density);
+                visual.Burning.gameObject.SetActive(target.Alive && target.Burn>0);
+                visual.Binding.gameObject.SetActive(target.Alive && target.DamageReduction>0);
+                visual.Fracture.gameObject.SetActive(target.Alive && target.ExposureBonus>0);
+                if(target.Burn>0) for(int ember=0;ember<visual.Burning.childCount;ember++)
+                {
+                    float rise=Mathf.Repeat(clock*.55f+ember*.17f,1);
+                    var flame=visual.Burning.GetChild(ember);
+                    flame.localPosition=new Vector3((ember%3-1)*.34f+Mathf.Sin(clock+ember)*.05f,rise*.8f,-.01f*ember);
+                    float mass=Mathf.Clamp01(target.Burn/10f);
+                    flame.localScale=Vector3.one*(Mathf.Sin(rise*Mathf.PI)*(.5f+.8f*mass));
+                }
+                visual.Binding.localScale=new Vector3(.9f, .5f+Mathf.Clamp01(target.DamageReduction/8f),1);
+                visual.Fracture.localScale=Vector3.one*(.55f+.65f*Mathf.Clamp01(target.ExposureBonus/14f));
+                bool swinging=attacker>=0 && i==encounter.TargetIndex || playingEnemyAction;
+                if(!swinging) foreach(var spot in visual.Spots)
+                {
+                    spot.gameObject.SetActive(density>.005f && target.Alive);
+                    if(density>.005f)
+                    {
+                        spot.GetComponent<MeshRenderer>().sharedMaterial=visual.Material;
+                        spot.localScale=Vector3.one*(.35f+1.5f*density); spot.localRotation=Quaternion.identity;
+                    }
+                }
+                for(int d=0;d<visual.Beads.Count;d++)
+                {
+                    var bead=visual.Beads[d]; bool visible=target.Alive && (density>=(d+1)/8f || target.Burn>0 && d<3);
+                    bead.gameObject.SetActive(visible); if(!visible) continue;
+                    float angle=d*2.4f+clock*.2f;
+                    bead.localPosition=new Vector3(Mathf.Cos(angle)*(.65f+density*.2f),.95f+Mathf.Sin(angle)*.7f,-.35f);
+                    bead.localScale=Vector3.one*(.45f+.65f*density);
+                    bead.localRotation=Quaternion.Euler(0,0,-angle*Mathf.Rad2Deg);
+                }
+            }
+        }
+        // Reused silhouettes communicate effect identity through shape and motion, not glare.
+        IEnumerator PlayReactionAccent(TurnResult result,Vector3 landing,string overrideKind=null)
+        {
+            string kind=overrideKind ?? result.Recipe?.VisualKey ?? (result.Actor==Pigment.Green ? "분홍" : result.Actor==Pigment.Orange ? "잔불" : Expeditions.ColorName(result.Actor));
+            float dose=Mathf.Clamp01((float)(result.ConsumedPercent/100));
+            if(result.Reaction==null) dose=Mathf.Clamp01((float)(result.IncomingPercent/100));
+            bool burst=result.Reaction?.IsPure==true;
+            float size=Mathf.Lerp(.40f,1.35f,dose)+(burst ? .25f : 0);
+            int amount=Mathf.Clamp(Mathf.RoundToInt(3+9*dose),3,12);
+            var color=result.Reaction!=null ? Palette.ReactionColor(result.Reaction) : Palette.PigmentColor(result.Actor);
+            color=Color.Lerp(Palette.Muted,color,.35f+.65f*dose);
+            if(!reactionAccents.TryGetValue(kind,out var accent) || !accent)
+            {
+                accent=Root("Pigment effect · "+kind,world,Vector3.zero); reactionAccents[kind]=accent;
+                for(int i=0;i<12;i++)
+                {
+                    if(kind=="초록") Polygon("Vine stroke",accent,Vector3.zero,color,new Vector2(-.09f,-.6f),new Vector2(.09f,-.6f),new Vector2(.21f,-.1f),new Vector2(.05f,.3f),new Vector2(.17f,.7f),new Vector2(-.06f,.7f),new Vector2(-.19f,.12f));
+                    else if(kind=="보라") Polygon("Fracture",accent,Vector3.zero,color,new Vector2(-.04f,-.7f),new Vector2(.09f,-.12f),new Vector2(-.1f,.1f),new Vector2(.08f,.75f),new Vector2(.03f,.12f),new Vector2(.21f,-.1f),new Vector2(.02f,-.7f));
+                    else if(kind=="크림" || kind=="노랑") Polygon("Ward tile",accent,Vector3.zero,color,new Vector2(-.18f,-.27f),new Vector2(.18f,-.27f),new Vector2(.22f,.2f),new Vector2(0,.34f),new Vector2(-.22f,.2f));
+                    else if(kind=="하늘") Polygon("Piercing stroke",accent,Vector3.zero,color,new Vector2(-.7f,-.045f),new Vector2(.55f,-.045f),new Vector2(.9f,0),new Vector2(.55f,.045f),new Vector2(-.7f,.045f));
+                    else if(kind=="파랑") Ellipse("Water ripple",accent,Vector3.zero,new Vector2(.25f,.055f),color,16);
+                    else if(kind=="분홍" || kind=="흰색") Ellipse("Flower petal",accent,Vector3.zero,new Vector2(.13f,.29f),color,12);
+                    else Polygon("Paint splash",accent,Vector3.zero,color,new Vector2(-.13f,-.1f),new Vector2(.12f,-.1f),new Vector2(.08f,.23f),new Vector2(0,.48f),new Vector2(-.12f,.16f));
+                }
+            }
+            accent.position=landing+new Vector3(0,.1f,-.35f); accent.localScale=Vector3.one*size; accent.gameObject.SetActive(true);
+            for(int i=0;i<accent.childCount;i++) { accent.GetChild(i).gameObject.SetActive(i<amount); accent.GetChild(i).GetComponent<MeshRenderer>().sharedMaterial=Mat(color); }
+            yield return Animate(.22f+.26f*dose,t=>
+            {
+                for(int i=0;i<amount;i++)
+                {
+                    var glyph=accent.GetChild(i); float angle=i*Mathf.PI*2/amount;
+                    float envelope=Mathf.Sin(Mathf.PI*Mathf.Clamp01(t));
+                    if(kind=="잔불")
+                    {
+                        glyph.localPosition=new Vector3((i%4-1.5f)*.3f,-.4f+t*(.8f+i*.08f),-.02f*i);
+                        glyph.localRotation=Quaternion.Euler(0,0,Mathf.Sin(t*3+i)*15); glyph.localScale=new Vector3(.65f,envelope,1);
+                    }
+                    else if(kind=="초록")
+                    {
+                        glyph.localPosition=new Vector3((i%3-1)*.38f,-.3f+t*.3f,-.03f*i); glyph.localRotation=Quaternion.Euler(0,0,(i%2==0 ? 1 : -1)*18);
+                        glyph.localScale=new Vector3(.8f,Mathf.Min(1,t*5)*(1-t*.3f),1);
+                    }
+                    else if(kind=="보라")
+                    {
+                        glyph.localPosition=new Vector3((i%3-1)*.4f,(i/3-1)*.25f,-.02f*i); glyph.localRotation=Quaternion.Euler(0,0,-25+i*39);
+                        glyph.localScale=Vector3.one*envelope;
+                    }
+                    else if(kind=="크림" || kind=="노랑")
+                    {
+                        glyph.localPosition=new Vector3(Mathf.Cos(angle)*(.55f+.2f*t),Mathf.Sin(angle)*(.7f+.15f*t),-.02f*i);
+                        glyph.localRotation=Quaternion.Euler(0,0,-angle*Mathf.Rad2Deg+90); glyph.localScale=Vector3.one*envelope;
+                    }
+                    else if(kind=="하늘")
+                    {
+                        glyph.localPosition=new Vector3(-1.3f+3*t,(i%5-2)*.19f,-.02f*i); glyph.localRotation=Quaternion.Euler(0,0,8);
+                        glyph.localScale=new Vector3(.6f+envelope,.6f,1)*envelope;
+                    }
+                    else if(kind=="파랑")
+                    {
+                        glyph.localPosition=new Vector3(0,(i-amount*.5f)*.16f,-.02f*i); glyph.localRotation=Quaternion.identity;
+                        glyph.localScale=new Vector3(.8f+2*t,envelope,1);
+                    }
+                    else
+                    {
+                        float radius=.15f+t*(kind=="분홍" || kind=="흰색" ? .9f : 1.55f);
+                        glyph.localPosition=new Vector3(Mathf.Cos(angle)*radius,Mathf.Sin(angle)*radius+(kind=="분홍" || kind=="흰색" ? t*.5f : -.3f*t*t),-.02f*i);
+                        glyph.localRotation=Quaternion.Euler(0,0,angle*Mathf.Rad2Deg-90); glyph.localScale=Vector3.one*envelope;
+                    }
+                }
+            });
+            accent.gameObject.SetActive(false);
         }
 
         void CreateBossTell(Transform root,Transform decorations)
@@ -448,9 +630,9 @@ namespace ProjectDW.Presentation
             root.gameObject.AddComponent<MeshRenderer>().sharedMaterial=Mat(color);
             return root;
         }
-        public void ShowPainterHealth(CombatModel model,Pigment focused)
+        public void ShowPainterHealth(CombatModel model,int focused)
         {
-            int index=model.Phase==BattlePhase.Enemy ? model.DefenderIndex : heroes.FindIndex(hero=>hero && hero.name=="Painter "+focused);
+            int index=model.Phase==BattlePhase.Enemy ? model.DefenderIndex : focused;
             for(int i=0;i<heroes.Count && i<model.Painters.Count;i++)
             {
                 if(i>=painterHealthRings.Count)
@@ -484,7 +666,7 @@ namespace ProjectDW.Presentation
             var s=Ellipse("Paper shadow",parent,new Vector3(0,.01f,0),new Vector2(width,.38f*width),Palette.Forest);
             s.rotation=Quaternion.Euler(90,0,0);
         }
-        public void SetParty(IReadOnlyList<Pigment> colors)
+        public void SetParty(IReadOnlyList<Pigment> colors,IReadOnlyList<int> ids=null)
         {
             if(!world) return;
             foreach(var ring in painterHealthRings) if(ring) { ring.SetParent(world,false); ring.gameObject.SetActive(false); }
@@ -493,7 +675,7 @@ namespace ProjectDW.Presentation
             for(int i=0;i<colors.Count;i++)
             {
                 Pigment pigment=colors[i]; Color color=Palette.PigmentColor(pigment);
-                var home=new Vector3(-5.4f+i*1.3f,0,i%2==0?.1f:-1.1f);
+                var home=new Vector3(-5.7f+i*1.22f,0,i%2==0?.1f:-1.1f);
                 var hero=Root("Painter "+pigment,world,home); homes.Add(home); heroes.Add(hero); Shadow(hero,.4f);
                 var doll=Root("Paper doll",hero,Vector3.zero);
                 Polygon("Cloak",doll,new Vector3(0,0,.01f),color,new Vector2(-.43f,.12f),new Vector2(.43f,.12f),
@@ -511,6 +693,18 @@ namespace ProjectDW.Presentation
                 Polygon("Brush",brush,Vector3.zero,Palette.Moon,new Vector2(0,0),new Vector2(.07f,-.02f),new Vector2(.43f,.9f),new Vector2(.35f,.92f));
                 Polygon("Brush tip",brush,new Vector3(0,0,-.01f),color,new Vector2(.32f,.86f),new Vector2(.46f,.82f),new Vector2(.48f,1.15f));
                 for(int leg=0;leg<2;leg++) Ellipse("Boot",doll,new Vector3(-.18f+leg*.34f,.05f,-.05f),new Vector2(.14f,.1f),Palette.Ink,12);
+                int variant=ids!=null && i<ids.Count ? ids[i]%3 : 0;
+                if(ids!=null && i<ids.Count) hero.name=PainterRoster.Get(ids[i]).Name;
+                if(variant==1)
+                {
+                    Polygon("Long scarf",doll,new Vector3(0,0,-.11f),Palette.Paper,new Vector2(-.25f,1.05f),new Vector2(.3f,1.05f),new Vector2(.62f,.45f),new Vector2(.35f,.5f));
+                    Ellipse("Hat flower",doll,new Vector3(-.29f,1.58f,-.12f),new Vector2(.13f,.13f),Palette.Gold,6);
+                }
+                if(variant==2)
+                {
+                    Ellipse("Moon brooch",doll,new Vector3(.05f,.83f,-.12f),new Vector2(.12f,.14f),Palette.Gold,5);
+                    Polygon("Ribbon",doll,new Vector3(0,0,-.12f),Palette.Wine,new Vector2(-.25f,1.44f),new Vector2(.24f,1.44f),new Vector2(0,1.65f));
+                }
                 CreateAllyEffects(hero,i);
             }
         }
@@ -540,22 +734,58 @@ namespace ProjectDW.Presentation
         }
         public void ShowAllyEffect(TurnResult result)
         {
-            int index=heroes.FindIndex(hero=>hero && hero.name=="Painter "+result.Actor);
-            if(index<0 || index>=allyEffects.Count) return;
-            var effect=allyEffects[index];
+            if(result.Allies==null) return;
+            float fullness=(float)(result.Reaction?.Fullness ?? Math.Min(1,result.IncomingPercent/100));
             bool pure=result.Reaction?.IsPure ?? false;
-            float fullness=(float)(result.Reaction?.Fullness ?? 1);
-            if(result.Healed>0)
+            foreach(var ally in result.Allies)
             {
-                effect.HealingPower=pure ? 1.35f : (result.Recipe?.Healing ?? 0)>0 ? .45f+.4f*fullness : .35f;
-                effect.HealingAge=0; effect.Healing.gameObject.SetActive(true);
+                if(ally.PainterIndex<0 || ally.PainterIndex>=allyEffects.Count) continue;
+                var effect=allyEffects[ally.PainterIndex];
+                if(ally.Healing>0)
+                {
+                    effect.HealingPower=pure ? 1.3f : .45f+.7f*fullness;
+                    for(int i=0;i<effect.Petals.Count;i++) effect.Petals[i].gameObject.SetActive(i<Mathf.Clamp(Mathf.CeilToInt(ally.Healing/2f),2,6));
+                    for(int i=0;i<effect.Crosses.Count;i++) effect.Crosses[i].gameObject.SetActive(i<Mathf.Clamp(Mathf.CeilToInt(ally.Healing/4f),1,3));
+                    effect.HealingAge=0; effect.Healing.gameObject.SetActive(true);
+                }
+                if(ally.Shield>0)
+                {
+                    effect.WardPower=pure ? 1.3f : .45f+.7f*fullness;
+                    FillRing(effect.WardMesh,1,.98f,.965f-.13f*Mathf.Clamp01(ally.Shield/20f));
+                    effect.WardAge=0; effect.Ward.gameObject.SetActive(true);
+                }
             }
-            if(result.Shielded>0)
+        }
+        IEnumerator PlaySupportTrails(TurnResult result,Vector3 landing)
+        {
+            if(result.Allies==null) yield break;
+            bool drain=result.Recipe?.Drains==true || result.Reaction?.IsPure==true && result.Actor==Pigment.Green;
+            bool any=false;
+            foreach(var ally in result.Allies) if(ally.Charge>0 || drain && ally.Healing>0) any=true;
+            if(!any) yield break;
+            foreach(var drop in droplets) drop.gameObject.SetActive(false);
+            for(int a=0;a<result.Allies.Count;a++)
             {
-                effect.WardPower=pure ? 1.4f : (result.Recipe?.Shield ?? 0)>0 ? .45f+.4f*fullness : .35f;
-                FillRing(effect.WardMesh,1,.98f,pure ? .85f : .93f);
-                effect.WardAge=0; effect.Ward.gameObject.SetActive(true);
+                var ally=result.Allies[a]; if(ally.Charge<=0 && !(drain && ally.Healing>0)) continue;
+                for(int d=0;d<3 && a*3+d<droplets.Count;d++)
+                    ColorEffect(droplets[a*3+d],Mat(ally.Charge>0 ? Palette.PigmentColor(encounter.Painters[ally.PainterIndex].Color) : Palette.PigmentColor(Pigment.Green)));
             }
+            yield return Animate(.32f,t=>
+            {
+                for(int a=0;a<result.Allies.Count;a++)
+                {
+                    var ally=result.Allies[a]; if(ally.Charge<=0 && !(drain && ally.Healing>0)) continue;
+                    var destination=heroes[ally.PainterIndex].position+new Vector3(0,1.3f,-.4f);
+                    for(int d=0;d<3 && a*3+d<droplets.Count;d++)
+                    {
+                        var drop=droplets[a*3+d]; float u=Mathf.Clamp01(t*1.35f-d*.12f);
+                        drop.position=Vector3.Lerp(landing,destination,u)+Vector3.up*(Mathf.Sin(u*Mathf.PI)*(.4f+d*.12f));
+                        drop.localScale=Vector3.one*(Mathf.Sin(u*Mathf.PI)*(.5f+.4f*Mathf.Clamp01((ally.Charge+ally.Healing)/30f)));
+                    }
+                }
+            });
+            foreach(var drop in droplets) drop.gameObject.SetActive(false);
+            ShowAllyEffect(result);
         }
         void UpdateAllyEffects(float clock)
         {
@@ -596,7 +826,7 @@ namespace ProjectDW.Presentation
             if(paused) return;
             if(Application.isPlaying) tellTime+=Time.unscaledDeltaTime;
             float t=Application.isPlaying?Time.unscaledTime:Time.realtimeSinceStartup;
-            if(Application.isPlaying) UpdateAllyEffects(t);
+            if(Application.isPlaying) { UpdateAllyEffects(t); UpdatePaintVisuals(t); }
             for(int i=0;i<heroes.Count;i++)
             {
                 var hero=heroes[i]; if(!hero || hero.childCount<2 || i == attacker || playingEnemyAction) continue;
@@ -611,9 +841,9 @@ namespace ProjectDW.Presentation
             }
             for(int i=0;i<motes.Count;i++) if(motes[i]) motes[i].localPosition+=Vector3.up*(Mathf.Sin(t+i)*.04f*Time.unscaledDeltaTime);
         }
-        public void BeginPlayerSwing(Pigment leadColor, EnemyIntent intent)
+        public void BeginPlayerSwing(Pigment leadColor, EnemyIntent intent,int painterIndex=-1)
         {
-            attacker = heroes.FindIndex(hero => hero && hero.name == "Painter " + leadColor);
+            attacker = painterIndex>=0 ? painterIndex : encounter?.DefenderIndex ?? 0;
             if (cueSpark) cueSpark.sharedMaterial = Mat(Palette.Gold);
             if (enemy && intent.Guard) enemy.localScale = new Vector3(1.08f, .76f, 1);
             PosePlayerSwing(0, false);
@@ -645,7 +875,7 @@ namespace ProjectDW.Presentation
             var freshColor = Palette.PigmentColor(result.Actor);
             if(result.Strength==PaintStrength.Weak) freshColor=Color.Lerp(freshColor,Palette.Paper,.28f);
             var paintMaterial = Mat(color);
-            float fullness=(float)(result.Reaction?.Fullness ?? 1);
+            float fullness=(float)(result.Reaction?.Fullness ?? Math.Min(1,result.IncomingPercent/100));
             Color startingColor=result.Reaction!=null ? Palette.PigmentColor(result.Reaction.BaseColor) : color;
             if(result.Recipe!=null && !wetPaintMaterial)
             {
@@ -676,7 +906,7 @@ namespace ProjectDW.Presentation
                     var drop = droplets[i];
                     float angle = i * 2.4f;
                     var direction = new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0);
-                    drop.position = landing + direction * (t * (.95f + i * .04f) * (result.Recipe != null ? .7f+1.3f*fullness : 1)) + new Vector3(0, -.35f * t * t, -.20f);
+                    drop.position = landing + direction * (t * (.95f + i * .04f) * (result.Recipe != null ? .45f+1.55f*fullness : .45f+.9f*density)) + new Vector3(0, -.35f * t * t, -.20f);
                     drop.localScale = Vector3.one * ((1 - t) * (1 + .35f * (int)result.Grade));
                 }
             });
@@ -688,6 +918,9 @@ namespace ProjectDW.Presentation
                 if(result.Recipe != null) spot.gameObject.SetActive(false);
                 else spot.GetComponent<MeshRenderer>().sharedMaterial=paintMaterial;
             }
+            if(result.Reaction!=null || result.Source==AttackSource.Skill) yield return PlayReactionAccent(result,landing);
+            if(result.Recipe?.Pierces==true && result.Recipe.VisualKey!="하늘") yield return PlayReactionAccent(result,landing,"하늘");
+            yield return PlaySupportTrails(result,landing);
             if(result.Reaction!=null && result.Reaction.Echoes.Count>0)
             {
                 for(int i=0;i<droplets.Count;i++)
@@ -707,6 +940,36 @@ namespace ProjectDW.Presentation
                     }
                 });
                 foreach(var drop in droplets) drop.gameObject.SetActive(false);
+            }
+            if(result.Splashes!=null && result.Splashes.Count>0)
+            {
+                foreach(var splash in result.Splashes)
+                {
+                    if(splash.TargetIndex>=enemyRoots.Count) continue;
+                    var secondary=enemyRoots[splash.TargetIndex]; var home=secondary.localPosition;
+                    var destination=secondary.TransformPoint(PaintCenter);
+                    var spreadColor=splash.Reaction!=null ? Palette.ReactionColor(splash.Reaction) : freshColor;
+                    DrawArc(landing,destination,spreadColor,.95f,.22f);
+                    yield return Animate(.16f,t=>
+                    {
+                        secondary.localPosition=home+Vector3.right*(.18f*Mathf.Sin(t*Mathf.PI));
+                        for(int d=0;d<droplets.Count;d++)
+                        {
+                            ColorEffect(droplets[d],Mat(spreadColor));
+                            float angle=d*2.4f;
+                            droplets[d].position=Vector3.Lerp(landing,destination,t)+new Vector3(Mathf.Cos(angle),Mathf.Sin(angle),-.2f)*(.2f+.4f*t);
+                            droplets[d].localScale=Vector3.one*(.7f*(1-t));
+                        }
+                    });
+                    secondary.localPosition=home;
+                    foreach(var child in secondary.GetComponentsInChildren<Transform>(true)) if(child.name=="Paint on inkbeast")
+                    {
+                        bool painted=encounter!=null && encounter.Enemies[splash.TargetIndex].Paint.HasValue;
+                        child.gameObject.SetActive(painted);
+                        if(painted) { ColorEffect(child,Mat(freshColor)); child.localScale=Vector3.one*.85f; }
+                    }
+                    ClearStroke(); foreach(var drop in droplets) drop.gameObject.SetActive(false);
+                }
             }
             if (attacker >= 0 && heroes[attacker] && brush)
             {
@@ -814,7 +1077,7 @@ namespace ProjectDW.Presentation
         {
             if (enemy && heroes.Count > 0)
             {
-                BeginPlayerSwing(result.Actor, default);
+                BeginPlayerSwing(result.Actor, default,defenderIndex);
                 yield return Animate(.34f, t => PosePlayerSwing(t * CombatModel.TargetSeconds, false));
             }
             var counter=onImpact();

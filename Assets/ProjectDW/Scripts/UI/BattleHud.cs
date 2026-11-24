@@ -16,18 +16,26 @@ namespace ProjectDW.UI
         Canvas canvas;
         RectTransform endPanel, pausePanel;
         TMP_Text endTitle, continueLabel;
-        readonly TMP_Text[] painterHealthLabels = new TMP_Text[3];
-        readonly TMP_Text[] allyEffectLabels = new TMP_Text[3];
-        readonly float[] allyEffectAges = {2,2,2};
+        readonly TMP_Text[] painterHealthLabels = new TMP_Text[4];
+        readonly TMP_Text[] allyEffectLabels = new TMP_Text[4];
+        readonly float[] allyEffectAges = {2,2,2,2};
         readonly RectTransform[] stackBadges = new RectTransform[3];
         readonly TMP_Text[] stackLabels = new TMP_Text[3];
         readonly UnityEngine.UI.Image[] stackSwatches = new UnityEngine.UI.Image[3];
         readonly UnityEngine.UI.Image[] paintFills = new UnityEngine.UI.Image[3];
+        readonly UnityEngine.UI.Button[] partyCards=new UnityEngine.UI.Button[4];
+        readonly UnityEngine.UI.Image[] chargeFills=new UnityEngine.UI.Image[4];
+        readonly TMP_Text[] chargeLabels=new TMP_Text[4];
+        readonly TMP_Text[] spreadLabels=new TMP_Text[3];
+        readonly TMP_Text[] statusLabels=new TMP_Text[3];
+        float spreadAge=2;
+        TMP_Text talentLabel, previewLabel, skillLabel;
+        UnityEngine.UI.Button skill;
         TMP_Text impactLabel;
         int impactTarget;
         float impactAge = 2;
         UnityEngine.UI.Button attack, wait, continueButton, timingSurface;
-        readonly UnityEngine.UI.Button[] painterTargets = new UnityEngine.UI.Button[3];
+        readonly UnityEngine.UI.Button[] painterTargets = new UnityEngine.UI.Button[4];
         readonly UnityEngine.UI.Button[] enemyCards = new UnityEngine.UI.Button[3];
         readonly UnityEngine.UI.Image[] enemyFills = new UnityEngine.UI.Image[3];
         readonly TMP_Text[] enemyLabels = new TMP_Text[3];
@@ -92,7 +100,7 @@ namespace ProjectDW.UI
             for(int i=0;i<painterTargets.Length;i++)
             {
                 int index=i;
-                painterTargets[i]=Button("Select painter "+i,root,Vector2.zero,Vector2.one,"",new Color(0,0,0,0),()=>controller.ChooseColor(controller.Model.Painters[index].Color),out _);
+                painterTargets[i]=Button("Select painter "+i,root,Vector2.zero,Vector2.one,"",new Color(0,0,0,0),()=>controller.ChoosePainter(index),out _);
             }
             for(int i=0;i<painterHealthLabels.Length;i++)
             {
@@ -106,11 +114,30 @@ namespace ProjectDW.UI
                 effect.outlineColor=Palette.Ink; effect.outlineWidth=.18f;
                 effect.gameObject.SetActive(false); allyEffectLabels[i]=effect;
             }
-            attack=Button("Attack",root,new Vector2(.035f,.045f),new Vector2(.13f,.11f),"공격",Palette.Paper,controller.Proceed,out _);
-            wait=Button("Wait",root,new Vector2(.14f,.045f),new Vector2(.225f,.11f),"대기",Palette.Paper,controller.Wait,out var waitLabel); waitLabel.fontSize=20;
+            attack=Button("Attack",root,new Vector2(.56f,.045f),new Vector2(.66f,.12f),"공격",Palette.Paper,controller.Proceed,out _);
+            wait=Button("Wait",root,new Vector2(.67f,.045f),new Vector2(.755f,.12f),"대기",Palette.Paper,controller.Wait,out var waitLabel); waitLabel.fontSize=20;
+            skill=Button("Charged skill",root,new Vector2(.765f,.045f),new Vector2(.965f,.12f),"",Palette.Gold,controller.UseSkill,out skillLabel);
+            skillLabel.fontSize=20;
+            for(int i=0;i<4;i++)
+            {
+                int slot=i; float x=.035f+i*.127f;
+                partyCards[i]=Button("Party charge "+i,root,new Vector2(x,.035f),new Vector2(x+.118f,.125f),"",Palette.Paper,()=>controller.ChoosePainter(slot),out chargeLabels[i]);
+                chargeLabels[i].fontSize=18;
+                chargeLabels[i].rectTransform.anchorMin=new Vector2(.04f,.22f);
+                var rail=Panel("Skill charge rail",partyCards[i].transform,new Vector2(.06f,.08f),new Vector2(.94f,.17f),Palette.HealthEmpty);
+                chargeFills[i]=Panel("Skill charge fill",rail.transform,Vector2.zero,new Vector2(0,1),Palette.Gold);
+            }
+            var talent=Panel("Painter talent",root,new Vector2(.035f,.145f),new Vector2(.54f,.26f),Palette.Alpha(Palette.Paper,.94f));
+            talentLabel=Label("Passive and charge",talent.transform,new Vector2(.025f,.50f),new Vector2(.975f,.96f),"",19,Palette.Wine);
+            previewLabel=Label("Paint forecast",talent.transform,new Vector2(.025f,.04f),new Vector2(.975f,.52f),"",17,Palette.Ink);
             for(int i=0;i<3;i++)
             {
                 int index=i;
+                statusLabels[i]=Label("Enemy color status "+i,root,new Vector2(.5f,.5f),new Vector2(.5f,.5f),"",17,Palette.Paper,TextAlignmentOptions.Center);
+                statusLabels[i].rectTransform.sizeDelta=new Vector2(250,28); statusLabels[i].outlineColor=Palette.Ink; statusLabels[i].outlineWidth=.16f;
+                spreadLabels[i]=Label("Spread impact "+i,root,new Vector2(.5f,.5f),new Vector2(.5f,.5f),"",23,Palette.Paper,TextAlignmentOptions.Center);
+                spreadLabels[i].rectTransform.sizeDelta=new Vector2(200,95);
+                spreadLabels[i].outlineColor=Palette.Ink; spreadLabels[i].outlineWidth=.18f; spreadLabels[i].gameObject.SetActive(false);
                 enemyCards[i]=Button("Enemy health "+i,root,new Vector2(.6f,.6f),new Vector2(.74f,.68f),"",Palette.Alpha(Palette.Ink,.82f),()=>controller.ChooseTarget(index),out enemyLabels[i]);
                 enemyLabels[i].rectTransform.anchorMin=new Vector2(.06f,.54f); enemyLabels[i].rectTransform.anchorMax=new Vector2(.94f,.95f); enemyLabels[i].fontSize=17; enemyLabels[i].color=Palette.Paper;
                 enemyLabels[i].gameObject.SetActive(false);
@@ -151,14 +178,42 @@ namespace ProjectDW.UI
                 painterHealthLabels[i].gameObject.SetActive(visible);
                 if(visible) painterHealthLabels[i].text=$"{model.Painters[i].Health} / {PainterState.MaxHealth}";
             }
-            for(int i=0;i<painterTargets.Length;i++) painterTargets[i].gameObject.SetActive(choosing && i<model.Painters.Count && model.CanAct(model.Painters[i].Color));
+            for(int i=0;i<painterTargets.Length;i++) painterTargets[i].gameObject.SetActive(choosing && i<model.Painters.Count && model.CanAct(i));
             attack.gameObject.SetActive(choosing); wait.gameObject.SetActive(choosing);
             attack.interactable=wait.interactable=!controller.Paused && model.Selected.Count==1;
+            var focused=model.SelectedPainter;
+            talentLabel.transform.parent.gameObject.SetActive(choosing);
+            talentLabel.text=focused==null ? "화가 선택 · 1–4 / 방향키" : $"{focused.Name} · {focused.Definition.PassiveName} · {focused.Definition.PassiveDescription}";
+            previewLabel.text=model.ActionPreview();
+            skill.gameObject.SetActive(choosing);
+            skill.interactable=!controller.Paused && focused?.SkillReady==true;
+            skillLabel.text=focused?.SkillReady==true ? focused.Definition.SkillName+" · F" : $"스킬 충전 {focused?.Charge ?? 0} / 100";
+            for(int i=0;i<partyCards.Length;i++)
+            {
+                bool visible=i<model.Painters.Count && !end; partyCards[i].gameObject.SetActive(visible);
+                if(!visible) continue;
+                var painter=model.Painters[i]; bool ready=painter.SkillReady;
+                chargeLabels[i].text=$"{i+1} {painter.Name} · {(painter.Alive ? ready ? "FULL!" : painter.Charge+"%" : "쓰러짐")}\n{(!painter.Alive ? "휴식" : model.HasActed(i) ? "행동 완료" : "행동 가능")}";
+                partyCards[i].image.color=painter.Alive ? Palette.PigmentColor(painter.Color) : Palette.Muted;
+                partyCards[i].interactable=!controller.Paused && model.CanAct(i);
+                var outline=partyCards[i].GetComponent<UnityEngine.UI.Outline>();
+                if(!outline) outline=partyCards[i].gameObject.AddComponent<UnityEngine.UI.Outline>();
+                outline.effectDistance=new Vector2(2,-2); outline.effectColor=ready ? Palette.Gold : Palette.Wine;
+                outline.enabled=ready || model.SelectedPainterIndex==i;
+                chargeFills[i].color=ready ? Palette.Gold : Palette.PigmentColor(painter.Color);
+                chargeFills[i].rectTransform.anchorMax=new Vector2(painter.Charge/100f,1);
+            }
             timingSurface.gameObject.SetActive(controller.AwaitingAttackInput || controller.AwaitingDefenseInput);
             timingSurface.interactable=!controller.Paused;
             for(int i=0;i<enemyCards.Length;i++)
             {
                 bool visible=i<model.Enemies.Count && model.Enemies[i].Alive && !end;
+                statusLabels[i].gameObject.SetActive(visible);
+                if(visible)
+                {
+                    var state=model.Enemies[i];
+                    statusLabels[i].text=(state.Burn>0 ? $"잔불 {state.Burn} × {state.BurnTurns}  " : "")+(state.ExposureBonus>0 ? $"약점 +{state.ExposureBonus}  " : "")+(state.DamageReduction>0 ? $"피해 -{state.DamageReduction}" : "");
+                }
                 bool painted=visible && model.Enemies[i].Paint.HasValue && model.Enemies[i].PaintPercent>0;
                 stackBadges[i].gameObject.SetActive(painted);
                 if(painted)
@@ -190,7 +245,7 @@ namespace ProjectDW.UI
         }
         public void ShowImpact(TurnResult result)
         {
-            string effect="";
+            string effect=result.Recipe==null ? result.Actor==Pigment.Red ? "진홍 강타" : result.Actor==Pigment.Yellow ? "빛의 가호 · 보호막" : result.Actor==Pigment.Blue ? "물결 압박 · 공격 약화" : "여백 · 가장 약한 아군 회복" : "";
             if(result.Recipe!=null)
             {
                 switch(result.Recipe.Name)
@@ -198,21 +253,34 @@ namespace ProjectDW.UI
                     case "주황": effect="강타"; break;
                     case "초록": effect=result.Stopped ? "돌진 저지" : result.DamageReduced>0 ? "돌진 약화" : "덩굴선"; break;
                     case "보라": effect=result.BrokeGuard ? "방어 파괴" : result.ExposureGranted>0 ? "방어 약화" : "부분 관통"; break;
+                    default: effect=result.Recipe.Move; break;
                     case "하늘": effect=(result.Reaction?.GuardPenetration ?? 1)>=1 ? "방어 관통" : "부분 관통"; break;
                 }
                 if(result.Reaction?.IsPure ?? false) effect=result.Recipe.Move+" · 100%";
             }
-            for(int i=0;i<controller.Model.Painters.Count;i++)
+            if(result.Allies!=null) foreach(var ally in result.Allies)
             {
-                if(controller.Model.Painters[i].Color!=result.Actor) continue;
-                string friendly=result.Healed>0 ? $"회복 +{result.Healed}" : "";
-                if(result.Shielded>0) friendly+=(friendly.Length>0 ? "\n" : "")+$"보호막 +{result.Shielded}";
-                if(friendly.Length>0) ShowAllyEffect(i,friendly,result.Reaction!=null ? Palette.ReactionColor(result.Reaction) : Palette.MixColor(result.Recipe));
-                break;
+                string friendly=ally.Healing>0 ? $"회복 +{ally.Healing}" : "";
+                if(ally.Shield>0) friendly+=(friendly.Length>0 ? "\n" : "")+$"보호막 +{ally.Shield}";
+                if(ally.Charge>0) friendly+=(friendly.Length>0 ? "\n" : "")+$"충전 +{ally.Charge}";
+                if(friendly.Length>0) ShowAllyEffect(ally.PainterIndex,friendly,result.Reaction!=null ? Palette.ReactionColor(result.Reaction) : Palette.PigmentColor(result.Actor));
             }
             if(result.Source==AttackSource.Counter) effect=string.IsNullOrEmpty(effect) ? "반격" : "반격 · "+effect;
             if(result.Reaction!=null && !result.Reaction.IsPure)
                 effect+=(effect.Length>0 ? "\n" : "")+$"{Expeditions.ColorName(result.Reaction.BaseColor)}·{Expeditions.ColorName(result.Reaction.FinishColor)} 잔향";
+            if(!string.IsNullOrEmpty(result.PassiveTriggered)) effect+=(effect.Length>0 ? "\n" : "")+result.PassiveTriggered;
+            if(result.Source==AttackSource.Skill) effect=controller.Model.Painters[result.ActorIndex].Definition.SkillName+"\n"+effect;
+            if(result.Splashes!=null && result.Splashes.Count>0)
+            {
+                effect+=(effect.Length>0 ? "\n" : "")+"전체 번짐!";
+                spreadAge=0;
+                foreach(var splash in result.Splashes)
+                {
+                    var label=spreadLabels[splash.TargetIndex];
+                    label.text=(splash.Reaction!=null ? splash.Reaction.Recipe.Name+" 연쇄!" : "물감 번짐")+$"\n{ splash.Damage} 피해";
+                    label.gameObject.SetActive(true);
+                }
+            }
             ShowHit(result.TargetIndex,effect,result.Outgoing);
         }
         void ShowAllyEffect(int index,string text,Color color)
@@ -255,6 +323,7 @@ namespace ProjectDW.UI
             }
             for(int i=0;i<enemyCards.Length && i<controller.Model.Enemies.Count;i++)
             {
+                statusLabels[i].rectTransform.anchoredPosition=Project(controller.Stage.EnemyStackPosition(i))+Vector2.up*30;
                 if(stackBadges[i].gameObject.activeSelf)
                 {
                     stackBadges[i].sizeDelta=new Vector2(controller.Model.IsBossRound ? 144 : 126,36);
@@ -266,6 +335,13 @@ namespace ProjectDW.UI
                 bool boss=controller.Model.IsBossRound;
                 rect.sizeDelta=new Vector2(boss ? 180 : 126,42);
                 rect.anchoredPosition=Project(boss ? controller.Stage.EnemyLabelPosition(i) : controller.Stage.EnemyFootPosition(i));
+            }
+            if(!controller.Paused) spreadAge+=Time.unscaledDeltaTime;
+            for(int i=0;i<spreadLabels.Length;i++) if(spreadLabels[i].gameObject.activeSelf)
+            {
+                spreadLabels[i].rectTransform.anchoredPosition=Project(controller.Stage.EnemyImpactPosition(i))+Vector2.up*(spreadAge*24);
+                spreadLabels[i].alpha=1-Mathf.InverseLerp(1.0f,1.6f,spreadAge);
+                if(spreadAge>=1.6f) spreadLabels[i].gameObject.SetActive(false);
             }
             if(impactLabel.gameObject.activeSelf)
             {

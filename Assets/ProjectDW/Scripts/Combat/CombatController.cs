@@ -31,6 +31,7 @@ namespace ProjectDW.Combat
         public bool AwaitingAttackInput => Model.Phase == BattlePhase.Timing && !pendingGrade.HasValue;
         public bool AwaitingDefenseInput => Model.CanDefend && !defenseGrade.HasValue;
         public double EnemyElapsed => Math.Max(0, (Paused ? pauseAt : Time.unscaledTimeAsDouble) - enemyStarted);
+        bool usingSkill;
         double timingStarted;
         double enemyStarted;
         TimingGrade? pendingGrade;
@@ -43,10 +44,10 @@ namespace ProjectDW.Combat
         void Start()
         {
             if(!stage || !hud) { Debug.LogError("[ProjectDW] Prototype references are missing.",this); enabled=false; return; }
-            Model.SetFormation(FormationScreen.SelectedParty);
+            Model.SetParty(FormationScreen.SelectedParty);
             Model.SetMap(stage.Map);
             Model.StartBattle();
-            CreateAudio(); hud.Initialize(this); stage.SetParty(Model.Palette); stage.SetEncounter(Model); SelectNextPainter(); Refresh();
+            CreateAudio(); hud.Initialize(this); stage.SetParty(Model.Palette,Model.Party); stage.SetEncounter(Model); SelectNextPainter(); Refresh();
         }
         void Update()
         {
@@ -78,14 +79,16 @@ namespace ProjectDW.Combat
                 if(select) Proceed();
                 if((keyboard?.spaceKey.wasPressedThisFrame??false)||(pad?.buttonWest.wasPressedThisFrame??false)) Proceed();
                 if((keyboard?.escapeKey.wasPressedThisFrame??false)||(pad?.buttonEast.wasPressedThisFrame??false)) Back();
+                if(pad?.buttonNorth.wasPressedThisFrame??false) UseSkill();
                 if(keyboard!=null)
                 {
+                    if(keyboard.fKey.wasPressedThisFrame) UseSkill();
                     if(keyboard.qKey.wasPressedThisFrame) CycleTarget(-1);
                     if(keyboard.eKey.wasPressedThisFrame) CycleTarget(1);
-                    if(keyboard.digit1Key.wasPressedThisFrame) ChooseColor(Pigment.Red);
-                    if(keyboard.digit2Key.wasPressedThisFrame) ChooseColor(Pigment.Yellow);
-                    if(keyboard.digit3Key.wasPressedThisFrame) ChooseColor(Pigment.Blue);
-                    if(keyboard.digit4Key.wasPressedThisFrame) ChooseColor(Pigment.White);
+                    if(keyboard.digit1Key.wasPressedThisFrame) ChoosePainter(0);
+                    if(keyboard.digit2Key.wasPressedThisFrame) ChoosePainter(1);
+                    if(keyboard.digit3Key.wasPressedThisFrame) ChoosePainter(2);
+                    if(keyboard.digit4Key.wasPressedThisFrame) ChoosePainter(3);
                 }
             }
             if(cameraRig)
@@ -98,21 +101,28 @@ namespace ProjectDW.Combat
         public void ChooseColor(Pigment color)
         {
             if(Paused) return;
-            if(Model.Selected.Count==1 && Model.Selected[0]==color) return;
             if(!Model.ToggleColor(color)) return;
-            FocusedColor=(int)color; Play(click);
+            FocusedColor=Model.SelectedPainterIndex; Play(click);
             Refresh();
+        }
+        public void ChoosePainter(int index)
+        {
+            if(Paused || !Model.SelectPainter(index)) return;
+            FocusedColor=index; Play(click); Refresh();
         }
         public void CyclePainter(int direction)
         {
-            if(Paused || Model.Phase != BattlePhase.Choose) return;
-            for(int i=1;i<=4;i++)
+            if(Paused || Model.Phase!=BattlePhase.Choose) return;
+            for(int i=1;i<=Model.Painters.Count;i++)
             {
-                var color=(Pigment)((FocusedColor+i*direction+8)%4);
-                if(!Model.CanAct(color)) continue;
-                if(Model.Selected.Count>0) Model.CancelLastColor();
-                ChooseColor(color); return;
+                int index=(FocusedColor+i*direction+Model.Painters.Count*2)%Model.Painters.Count;
+                if(Model.CanAct(index)) { ChoosePainter(index); return; }
             }
+        }
+        public void UseSkill()
+        {
+            if(Paused || Model.Phase!=BattlePhase.Choose || Model.SelectedPainter?.SkillReady!=true) return;
+            usingSkill=true; Proceed();
         }
         public void ChooseRecipe(int index)
         {
@@ -132,7 +142,7 @@ namespace ProjectDW.Combat
         void SelectNextPainter()
         {
             if(Model.Selected.Count != 0) return;
-            foreach(var color in Model.Palette) if(Model.CanAct(color)) { Model.ToggleColor(color); FocusedColor=(int)color; break; }
+            for(int i=0;i<Model.Painters.Count;i++) if(Model.CanAct(i)) { Model.SelectPainter(i); FocusedColor=i; break; }
         }
         public void Wait()
         {
@@ -149,7 +159,7 @@ namespace ProjectDW.Combat
                 pendingGrade = null;
                 LastJudgment = "";
                 LastMessage = "붓이 앞으로 휘둘러질 때 Space / A";
-                stage.BeginPlayerSwing(Model.Selected[0], Model.Intent);
+                stage.BeginPlayerSwing(Model.Selected[0], Model.Intent,Model.SelectedPainterIndex);
                 Refresh();
             }
             else if(Model.Phase==BattlePhase.Timing) QueueAttackInput();
@@ -182,11 +192,12 @@ namespace ProjectDW.Combat
         }
         void Resolve(TimingGrade grade)
         {
-            if(!Model.TryResolve(grade,out var result)) return;
+            if(!Model.TryResolve(grade,out var result,usingSkill ? AttackSource.Skill : AttackSource.Timed)) return;
+            usingSkill=false;
             ResolvedTurns++;
             AppliedPaint = result.Recipe;
             LastJudgment=grade==TimingGrade.Perfect?"정확한 타격 · 피해 +6":grade==TimingGrade.Good?"타이밍 성공 · 피해 +3":"타이밍을 놓쳤어요 · 기본 효과 발동";
-            LastMessage=$"{Expeditions.PainterName(result.Actor)} · "+(result.Recipe != null ? $"{result.Recipe.Name} 발동 · " : $"{Expeditions.ColorName(result.Actor)} {Model.Target.PaintPercent:0}% · ")+$"{result.Outgoing} 피해"+
+            LastMessage=$"{Model.Painters[result.ActorIndex].Name} · "+(result.Recipe != null ? $"{result.Recipe.Name} 발동 · " : $"{Expeditions.ColorName(result.Actor)} {Model.Target.PaintPercent:0}% · ")+$"{result.Outgoing} 피해"+
                 (result.BrokeGuard?" · 방어 파괴":"")+
                 (result.Healed>0?$" · 체력 {result.Healed} 회복":"");
             Play(hit); Refresh(); stage.ShowAllyEffect(result); hud.ShowImpact(result); StartCoroutine(Present(result));
@@ -203,7 +214,7 @@ namespace ProjectDW.Combat
                 stage.SelectEnemy(IndexOfActingEnemy());
                 var defender=Model.Defender;
                 stage.SetDefender(Model.DefenderIndex);
-                var enemyResult=new TurnResult(null,TimingGrade.Miss,0,Model.IncomingDamage,0,Model.ActingEnemy.Stopped,false,defender.Color,IndexOfActingEnemy());
+                var enemyResult=new TurnResult(null,TimingGrade.Miss,0,Model.IncomingDamage,0,Model.ActingEnemy.Stopped,false,defender.Color,IndexOfActingEnemy(),actorIndex:Model.DefenderIndex);
                 enemyStarted = Time.unscaledTimeAsDouble;
                 defenseGrade = null;
                 LastJudgment = "";
@@ -272,6 +283,7 @@ namespace ProjectDW.Combat
         public void Restart(bool editPalette)
         {
             if (Paused || !Model.Finished) return;
+            usingSkill=false;
             if (editPalette)
             {
                 if (!FormationScreen.OpenFormation()) Debug.LogError("[ProjectDW] Formation scene is missing from the build.", this);
@@ -281,7 +293,7 @@ namespace ProjectDW.Combat
             LastMessage = $"같은 원정대로 {Model.Location.Name}에 다시 들어왔어요.";
             AppliedPaint = null;
             stage.ClearPaint();
-            LastJudgment=""; ResolvedTurns=0; stage.SetParty(Model.Palette); stage.SetEncounter(Model); SelectNextPainter(); Play(click); Refresh();
+            LastJudgment=""; ResolvedTurns=0; stage.SetParty(Model.Palette,Model.Party); stage.SetEncounter(Model); SelectNextPainter(); Play(click); Refresh();
         }
         public void ReturnToFormation()
         {
@@ -302,7 +314,7 @@ namespace ProjectDW.Combat
         { SoundEnabled=!SoundEnabled; if(sfx) sfx.mute=!SoundEnabled; if(ambient) ambient.mute=!SoundEnabled; Refresh(); }
         void Refresh()
         {
-            if(stage) stage.ShowPainterHealth(Model,(Pigment)FocusedColor);
+            if(stage) stage.ShowPainterHealth(Model,FocusedColor);
             if(stage) stage.ShowEnemyHealth(Model);
             Changed?.Invoke();
         }

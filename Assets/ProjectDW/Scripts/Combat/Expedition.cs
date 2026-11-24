@@ -28,8 +28,8 @@ namespace ProjectDW.Combat
         public static MapDefinition Get(MapId id) => Maps[(int)id];
         public static MapId FromScene(string scene)
         { foreach(var map in Maps) if(map.Scene==scene) return map.Id; return MapId.MistForest; }
-        public static string ColorName(Pigment color) => new[] { "빨강", "노랑", "파랑", "흰색" }[(int)color];
-        public static string PainterName(Pigment color) => new[] { "루비", "노아", "미루", "소이" }[(int)color];
+        public static string ColorName(Pigment color) => new[] { "빨강", "노랑", "파랑", "흰색", "주황", "초록", "보라" }[(int)color];
+        public static string PainterName(Pigment color) => PainterRoster.Get(PainterRoster.DefaultId(color)).Name;
     }
 
     public sealed class EnemyState
@@ -39,6 +39,8 @@ namespace ProjectDW.Combat
         public int Health { get; internal set; }
         public Pigment? Paint { get; internal set; }
         public double PaintPercent { get; internal set; }
+        public int Burn { get; internal set; }
+        public int BurnTurns { get; internal set; }
         public int ExposureBonus { get; internal set; }
         public bool Exposed => ExposureBonus > 0;
         public int DamageReduction { get; internal set; }
@@ -52,11 +54,15 @@ namespace ProjectDW.Combat
     public sealed class PainterState
     {
         public const int MaxHealth = 24;
-        public Pigment Color { get; }
-        public string Name => Expeditions.PainterName(Color);
+        public PainterDefinition Definition { get; }
+        public Pigment Color => Definition.Color;
+        public string Name => Definition.Name;
+        public int Charge { get; internal set; }
+        public bool SkillReady => Charge >= 100;
+        internal void GainCharge(int amount) { Charge=Math.Min(100,Charge+amount); }
         public int Health { get; internal set; } = MaxHealth;
         public int Shield { get; internal set; }
         public bool Alive => Health > 0;
-        internal PainterState(Pigment color) { Color = color; }
+        internal PainterState(int id) { Definition=PainterRoster.Get(id); }
     }
 }

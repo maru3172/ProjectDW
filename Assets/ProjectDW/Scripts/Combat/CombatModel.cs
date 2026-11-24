@@ -5,7 +5,7 @@ using System.Collections.Generic;
 
 namespace ProjectDW.Combat
 {
-    public enum Pigment { Red, Yellow, Blue, White }
+    public enum Pigment { Red, Yellow, Blue, White, Orange, Green, Purple }
     public enum BattlePhase { Setup, Choose, Timing, Resolving, Enemy, Won, Lost, RoundCleared }
     public enum TimingGrade { Miss, Good, Perfect }
     public enum AttackSource { Normal, Timed, Skill, Counter }
@@ -21,15 +21,28 @@ namespace ProjectDW.Combat
         public int Damage { get; }
         public int Healing { get; }
         public int Shield { get; }
+        public int Burn { get; }
+        public int Vulnerability { get; }
+        public int Charge { get; }
+        public int Residue { get; }
+        public int Suppression { get; }
+        public bool TeamHealing { get; }
+        public bool Drains { get; }
+        public string VisualKey => Burn>0 ? "잔불" : Vulnerability>0 ? "보라" : Suppression>0 ? "초록" : Drains || TeamHealing ? "분홍" :
+            First==Second ? First==Pigment.Green ? "분홍" : First==Pigment.Purple ? "보라" : First==Pigment.Orange ? "잔불" : Name :
+            Name=="주황" || Name=="초록" || Name=="보라" || Name=="분홍" || Name=="크림" || Name=="하늘" ? Name :
+            Spreads ? "주황" : Shield>0 ? "크림" : Healing>0 ? "분홍" : Pierces ? "하늘" : Charge>0 ? "파랑" : "보라";
+        public bool Spreads { get; }
         public bool Pierces { get; }
         public bool StopsCharge { get; }
         internal MixRecipe(Pigment first, Pigment second, string name, string move,
             string description, int damage, int healing = 0, int shield = 0,
-            bool pierces = false, bool stopsCharge = false)
+            bool pierces = false, bool stopsCharge = false, bool spreads = false, int burn=0, int vulnerability=0, int charge=0, int residue=0, int suppression=0, bool teamHealing=false, bool drains=false)
         {
+            Burn=burn; Vulnerability=vulnerability; Charge=charge; Residue=residue; Suppression=suppression; TeamHealing=teamHealing; Drains=drains;
             First = first; Second = second; Name = name; Move = move;
             Description = description; Damage = damage; Healing = healing;
-            Shield = shield; Pierces = pierces; StopsCharge = stopsCharge;
+            Shield = shield; Spreads=spreads; Pierces = pierces; StopsCharge = stopsCharge;
         }
         public bool Matches(Pigment a, Pigment b) =>
             (a == First && b == Second) || (a == Second && b == First);
@@ -49,6 +62,11 @@ namespace ProjectDW.Combat
 
     public readonly struct TurnResult
     {
+        public int ActorIndex { get; }
+        public int ChargeGained { get; }
+        public string PassiveTriggered { get; }
+        public IReadOnlyList<SplashImpact> Splashes { get; }
+        public IReadOnlyList<AllyImpact> Allies { get; }
         public AttackSource Source { get; }
         public PaintStrength Strength { get; }
         public MixReaction Reaction { get; }
@@ -69,8 +87,8 @@ namespace ProjectDW.Combat
         public TurnResult(MixRecipe recipe, TimingGrade grade, int outgoing, int incoming,
             int healed, bool stopped, bool brokeGuard, Pigment actor = Pigment.Red, int targetIndex = 0, double consumedPercent = 0,
             AttackSource source = AttackSource.Normal, PaintStrength strength = PaintStrength.Weak,
-            MixReaction reaction = null, double incomingPercent = 0, int shielded = -1, int damageReduced = 0, int exposureGranted = 0)
-        { Recipe = recipe; Grade = grade; Outgoing = outgoing; Incoming = incoming;
+            MixReaction reaction = null, double incomingPercent = 0, int shielded = -1, int damageReduced = 0, int exposureGranted = 0, int actorIndex = -1, int chargeGained = 0, string passiveTriggered = "", IReadOnlyList<SplashImpact> splashes = null, IReadOnlyList<AllyImpact> allies = null)
+        { ActorIndex=actorIndex; ChargeGained=chargeGained; PassiveTriggered=passiveTriggered; Splashes=splashes ?? Array.Empty<SplashImpact>(); Allies=allies ?? Array.Empty<AllyImpact>(); Recipe = recipe; Grade = grade; Outgoing = outgoing; Incoming = incoming;
             Healed = healed; Stopped = stopped; BrokeGuard = brokeGuard; Actor = actor; TargetIndex = targetIndex; ConsumedPercent = consumedPercent;
             Source=source; Strength=strength; Reaction=reaction; IncomingPercent=incomingPercent;
             Shielded=shielded>=0 ? shielded : recipe?.Shield ?? 0; DamageReduced=damageReduced; ExposureGranted=exposureGranted; }
@@ -124,8 +142,8 @@ namespace ProjectDW.Combat
             double Share(Pigment color) => (baseColor==color ? BaseRatio : 0)+(finishColor==color ? FinishRatio : 0);
             double FinishBias(Pigment color) => !IsPure && finishColor==color ? CombatModel.FinisherBonus : 1;
             double redBias=!IsPure && (baseColor==Pigment.Red || finishColor==Pigment.Red) ? .5+Share(Pigment.Red) : 1;
-            double whiteBias=IsPure ? 1 : 2*Share(Pigment.White);
-            double yellowBias=IsPure ? 1 : 2*Share(Pigment.Yellow);
+            double whiteBias=IsPure || baseColor!=Pigment.White && finishColor!=Pigment.White ? 1 : 2*Share(Pigment.White);
+            double yellowBias=IsPure || baseColor!=Pigment.Yellow && finishColor!=Pigment.Yellow ? 1 : 2*Share(Pigment.Yellow);
             double blueDose=IsPure ? 1 : Math.Min(1,Fullness*Share(Pigment.Blue)*2*FinishBias(Pigment.Blue));
             Echoes=IsPure ? (IReadOnlyList<ColorEcho>)Array.Empty<ColorEcho>() : Array.AsReadOnly(new[]
             {
@@ -149,8 +167,8 @@ namespace ProjectDW.Combat
     // Each painter acts once; reactions are resolved against paint on the chosen enemy.
     public sealed class CombatModel
     {
-        public const int MaxPlayerHealth = PainterState.MaxHealth * 3;
-        public const int MaxEnemyHealth = 67;
+        public const int MaxPlayerHealth = PainterState.MaxHealth * PainterRoster.PartySize;
+        public const int MaxEnemyHealth = 190;
         public const int CounterDamage = 6;
         public const int BaseDamage = 6;
         public const double WeakPaintPercent = 10;
@@ -165,19 +183,37 @@ namespace ProjectDW.Combat
 
         public static readonly IReadOnlyList<MixRecipe> Recipes = Array.AsReadOnly(new[]
         {
-            new MixRecipe(Pigment.Red, Pigment.Yellow, "주황", "불씨 붓질", "17 피해 · 강한 공격", 17),
+            new MixRecipe(Pigment.Red, Pigment.Yellow, "주황", "불씨 붓질", "17 피해 · 농도 60%부터 주변 폭발", 17, spreads:true),
             new MixRecipe(Pigment.Yellow, Pigment.Blue, "초록", "덩굴선", "8 피해 · 돌진 저지", 8, stopsCharge:true),
             new MixRecipe(Pigment.Red, Pigment.Blue, "보라", "갈라진 선", "12 피해 · 방어 파괴 시 다음 공격 +5", 12, pierces:true),
             new MixRecipe(Pigment.Red, Pigment.White, "분홍", "꽃잎 번짐", "10 피해 · 체력 5 회복", 10, healing:5),
             new MixRecipe(Pigment.Yellow, Pigment.White, "크림", "빛의 여백", "10 피해 · 받는 피해 10 감소", 10, shield:10),
-            new MixRecipe(Pigment.Blue, Pigment.White, "하늘", "물결 덧칠", "11 피해 · 방어 관통", 11, pierces:true)
+            new MixRecipe(Pigment.Blue, Pigment.White, "하늘", "물결 덧칠", "11 피해 · 방어 관통", 11, pierces:true),
+            new MixRecipe(Pigment.Red,Pigment.Orange,"다홍","불꽃 서명","단일 잔불 · 다음 두 적 행동에 지속 피해",12,burn:7),
+            new MixRecipe(Pigment.Yellow,Pigment.Orange,"금빛","황금 순환","단일 보호 · 자신의 스킬 충전",8,shield:6,charge:15),
+            new MixRecipe(Pigment.Blue,Pigment.Orange,"구릿빛","증기 절삭","단일 관통 · 잔불",10,pierces:true,burn:4),
+            new MixRecipe(Pigment.White,Pigment.Orange,"살구","온기 회수","단일 회복 · 충전",6,healing:8,charge:8),
+            new MixRecipe(Pigment.Red,Pigment.Green,"산호","생명의 가시","단일 피해의 일부를 체력으로 흡수",13,drains:true),
+            new MixRecipe(Pigment.Yellow,Pigment.Green,"연두","새싹 합창","모든 생존 아군 회복",6,healing:5,teamHealing:true),
+            new MixRecipe(Pigment.Blue,Pigment.Green,"청록","깊은 뿌리","단일 대상의 다음 공격 피해 감소",8,suppression:8),
+            new MixRecipe(Pigment.White,Pigment.Green,"민트","잎의 쉼터","단일 회복과 보호막 동시 부여",5,healing:5,shield:7),
+            new MixRecipe(Pigment.Red,Pigment.Purple,"자홍","아픈 각인","단일 약점 · 잔불",11,burn:3,vulnerability:8),
+            new MixRecipe(Pigment.Yellow,Pigment.Purple,"황토","틈의 방패","단일 약점 · 자신의 보호막",7,shield:6,vulnerability:7),
+            new MixRecipe(Pigment.Blue,Pigment.Purple,"남빛","심연 세필","단일 관통 · 스킬 충전",10,pierces:true,charge:18),
+            new MixRecipe(Pigment.White,Pigment.Purple,"연보라","꿈의 밑칠","단일 회복 · 마무리 색 30% 잔색",7,healing:4,residue:30),
+            new MixRecipe(Pigment.Orange,Pigment.Green,"올리브","가시 확산","60%부터 주변 폭발 · 자신의 보호막",12,shield:4,spreads:true),
+            new MixRecipe(Pigment.Orange,Pigment.Purple,"적갈","그을린 밑칠","단일 잔불 · 마무리 색 15% 잔색",9,burn:5,residue:15),
+            new MixRecipe(Pigment.Green,Pigment.Purple,"먹초록","묶인 균열","단일 공격 약화 · 다음 타격 약점",7,vulnerability:6,suppression:5)
         });
         public static readonly IReadOnlyList<MixRecipe> NativeEffects = Array.AsReadOnly(new[]
         {
-            new MixRecipe(Pigment.Red,Pigment.Red,"빨강","빨강 폭발","포화 폭발",20),
-            new MixRecipe(Pigment.Yellow,Pigment.Yellow,"노랑","빛의 보호","포화 보호막",8,shield:20),
+            new MixRecipe(Pigment.Red,Pigment.Red,"빨강","빨강 폭발","포화 광역 폭발",20,spreads:true),
+            new MixRecipe(Pigment.Yellow,Pigment.Yellow,"노랑","빛의 보호","모든 생존 아군 포화 보호막",8,shield:20),
             new MixRecipe(Pigment.Blue,Pigment.Blue,"파랑","파랑 파동","포화 공격 억제",12,stopsCharge:true),
-            new MixRecipe(Pigment.White,Pigment.White,"흰색","백색 회복","포화 회복",6,healing:10)
+            new MixRecipe(Pigment.White,Pigment.White,"흰색","백색 회복","모든 생존 아군 포화 회복",6,healing:10),
+            new MixRecipe(Pigment.Orange,Pigment.Orange,"주황","주황 잔불","단일 잔불 8 · 적 행동 2회",10,burn:8),
+            new MixRecipe(Pigment.Green,Pigment.Green,"초록","초록 흡수","자신 체력 12 회복 · 보호막 8",9,healing:12,shield:8),
+            new MixRecipe(Pigment.Purple,Pigment.Purple,"보라","보라 각인","단일 관통 · 다음 타격 피해 +12",12,pierces:true,vulnerability:12)
         });
         static readonly EnemyIntent[] Intents =
         {
@@ -187,9 +223,13 @@ namespace ProjectDW.Combat
             new EnemyIntent("발톱 긋기", "날카로운 발톱으로 9 피해를 줍니다.", 9)
         };
         public static IReadOnlyList<EnemyIntent> EnemyIntents { get; } = Array.AsReadOnly(Intents);
-        readonly List<Pigment> palette = new List<Pigment> { Pigment.Red, Pigment.Yellow, Pigment.Blue };
+        readonly List<int> party = new List<int> { 0, 3, 6, 9 };
+        readonly List<Pigment> palette = new List<Pigment> { Pigment.Red, Pigment.Yellow, Pigment.Blue, Pigment.White };
+        public IReadOnlyList<int> Party => party.AsReadOnly();
+        public int SelectedPainterIndex { get; private set; } = -1;
+        public PainterState SelectedPainter => SelectedPainterIndex>=0 && SelectedPainterIndex<painters.Count ? painters[SelectedPainterIndex] : null;
         readonly List<Pigment> selected = new List<Pigment>(1);
-        readonly HashSet<Pigment> acted = new HashSet<Pigment>();
+        readonly HashSet<int> acted = new HashSet<int>();
         readonly List<EnemyState> enemies = new List<EnemyState>();
         readonly List<PainterState> painters = new List<PainterState>();
         readonly IReadOnlyList<PainterState> painterView;
@@ -216,7 +256,7 @@ namespace ProjectDW.Combat
         public MapDefinition Location => Expeditions.Get(Map);
         public int Round { get; private set; } = 1;
         public bool IsBossRound => Round == 3;
-        public int ActionsRemaining => painters.FindAll(p => p.Alive && !acted.Contains(p.Color)).Count;
+        public int ActionsRemaining => painters.FindAll(p => p.Alive && !acted.Contains(p.Definition.Id)).Count;
         public int Turn { get; private set; }
         public bool Exposed => Target?.Exposed ?? false;
         public EnemyIntent Intent => IntentFor(Phase == BattlePhase.Enemy ? enemyCursor : TargetIndex);
@@ -230,15 +270,39 @@ namespace ProjectDW.Combat
         public bool Finished => Phase == BattlePhase.Won || Phase == BattlePhase.Lost;
         public MixRecipe SelectedRecipe => selected.Count == 1 && Target?.Paint is Pigment paint ? FindRecipe(paint, selected[0]) : null;
         public CombatModel() { paletteView = palette.AsReadOnly(); selectedView = selected.AsReadOnly(); enemyView = enemies.AsReadOnly(); painterView = painters.AsReadOnly(); }
-        static bool Valid(Pigment pigment) => pigment >= Pigment.Red && pigment <= Pigment.White;
+        static bool Valid(Pigment pigment) => pigment >= Pigment.Red && pigment <= Pigment.Purple;
         public static MixRecipe FindRecipe(Pigment a, Pigment b)
         { foreach (var recipe in Recipes) if (recipe.Matches(a,b)) return recipe; return null; }
         public bool HasColor(Pigment color) => palette.Contains(color);
         public bool CanUse(MixRecipe recipe) => recipe != null && HasColor(recipe.First) && HasColor(recipe.Second);
         public int IncomingDamage => ActingEnemy == null || !ActingEnemy.Alive || ActingEnemy.Stopped ? 0 : Math.Max(0, Intent.Damage - ActingEnemy.DamageReduction - (Defender?.Shield ?? 0));
         public bool CanDefend => Phase == BattlePhase.Enemy && !enemyActionApplied && IncomingDamage > 0;
-        public bool HasActed(Pigment color) => acted.Contains(color);
-        public bool CanAct(Pigment color) => Phase == BattlePhase.Choose && painters.Exists(p => p.Color == color && p.Alive) && !HasActed(color);
+        public bool HasActed(Pigment color) => !painters.Exists(p=>p.Color==color && p.Alive && !acted.Contains(p.Definition.Id));
+        public bool CanAct(Pigment color) => Phase==BattlePhase.Choose && !HasActed(color);
+        public bool HasActed(int index) => index>=0 && index<painters.Count && acted.Contains(painters[index].Definition.Id);
+        public bool CanAct(int index) => Phase==BattlePhase.Choose && index>=0 && index<painters.Count && painters[index].Alive && !acted.Contains(painters[index].Definition.Id);
+        public bool SelectPainter(int index)
+        {
+            if(!CanAct(index)) return false;
+            SelectedPainterIndex=index; selected.Clear(); selected.Add(painters[index].Color); return true;
+        }
+        public bool HasPainter(int id) => party.Contains(id);
+        public bool SetParty(IReadOnlyList<int> ids)
+        {
+            if(Phase!=BattlePhase.Setup || ids==null || ids.Count!=PainterRoster.PartySize) return false;
+            var unique=new HashSet<int>();
+            foreach(int id in ids) if(!PainterRoster.Valid(id) || !unique.Add(id)) return false;
+            party.Clear(); party.AddRange(ids); SyncPalette(); return true;
+        }
+        public bool TogglePainter(int id)
+        {
+            if(Phase!=BattlePhase.Setup || !PainterRoster.Valid(id)) return false;
+            if(party.Contains(id)) party.Remove(id);
+            else if(party.Count<PainterRoster.PartySize) party.Add(id);
+            else return false;
+            SyncPalette(); return true;
+        }
+        void SyncPalette() { palette.Clear(); foreach(int id in party) palette.Add(PainterRoster.Get(id).Color); }
         public bool SetMap(MapId map)
         {
             if (Phase != BattlePhase.Setup || map < MapId.MistForest || map > MapId.Village) return false;
@@ -252,29 +316,17 @@ namespace ProjectDW.Combat
 
         public bool SetFormation(IReadOnlyList<Pigment> colors)
         {
-            if (Phase != BattlePhase.Setup || colors == null || colors.Count != 3) return false;
-            var chosen = new List<Pigment>(colors);
-            var unique = new HashSet<Pigment>();
-            foreach (var color in chosen)
-                if (!Valid(color) || !unique.Add(color)) return false;
-            palette.Clear();
-            palette.AddRange(chosen);
-            return true;
+            if(colors==null || colors.Count!=PainterRoster.PartySize) return false;
+            var ids=new List<int>();
+            foreach(var color in colors) { if(!Valid(color)) return false; ids.Add(PainterRoster.DefaultId(color)); }
+            return SetParty(ids);
         }
         public bool ToggleColor(Pigment color)
         {
-            if (!Valid(color)) return false;
-            if (Phase == BattlePhase.Setup)
-            {
-                if (palette.Contains(color)) palette.Remove(color);
-                else if (palette.Count < 3) palette.Add(color);
-                else return false;
-                return true;
-            }
-            if (!CanAct(color)) return false;
-            if (selected.Contains(color)) selected.Clear();
-            else { selected.Clear(); selected.Add(color); }
-            return true;
+            if(!Valid(color)) return false;
+            if(Phase==BattlePhase.Setup) return TogglePainter(PainterRoster.DefaultId(color));
+            for(int i=0;i<painters.Count;i++) if(painters[i].Color==color && CanAct(i)) return SelectPainter(i);
+            return false;
         }
         public bool SelectRecipe(MixRecipe recipe)
         {
@@ -282,24 +334,24 @@ namespace ProjectDW.Combat
             Pigment paint = Target.Paint.Value;
             Pigment next = paint == recipe.First ? recipe.Second : recipe.First;
             if (!recipe.Matches(paint, next) || !CanAct(next)) return false;
-            selected.Clear(); selected.Add(next); return true;
+            return ToggleColor(next);
         }
         static bool ContainsRecipe(MixRecipe recipe)
         { foreach (var known in Recipes) if (ReferenceEquals(known, recipe)) return true; return false; }
         public bool StartBattle()
         {
-            if (Phase != BattlePhase.Setup || palette.Count != 3) return false;
+            if (Phase != BattlePhase.Setup || party.Count != PainterRoster.PartySize) return false;
             ResetHealth(); Phase = BattlePhase.Choose; return true;
         }
         public bool BeginTiming()
         {
-            if (Phase != BattlePhase.Choose || selected.Count != 1 || !Target.Alive || !CanAct(selected[0])) return false;
+            if (Phase != BattlePhase.Choose || selected.Count != 1 || !Target.Alive || !CanAct(SelectedPainterIndex)) return false;
             Phase = BattlePhase.Timing; return true;
         }
         public bool CancelLastColor()
         {
             if (Phase != BattlePhase.Choose || selected.Count == 0) return false;
-            selected.RemoveAt(selected.Count - 1); return true;
+            selected.Clear(); SelectedPainterIndex=-1; return true;
         }
         public static TimingGrade Judge(double elapsed) => JudgeAt(elapsed, TargetSeconds);
         public static TimingGrade JudgeDefense(double elapsed) => JudgeAt(elapsed, EnemyContactSeconds);
@@ -316,12 +368,14 @@ namespace ProjectDW.Combat
             result = default;
             if (Phase != BattlePhase.Timing || selected.Count != 1 ||
                 grade < TimingGrade.Miss || grade > TimingGrade.Perfect || source < AttackSource.Normal || source > AttackSource.Skill) return false;
-            Pigment actor = selected[0];
+            var painter=SelectedPainter;
+            if(painter==null || !painter.Alive || acted.Contains(painter.Definition.Id) || source==AttackSource.Skill && !painter.SkillReady) return false;
+            if(source==AttackSource.Skill) painter.Charge=0;
             if(source==AttackSource.Timed && grade==TimingGrade.Miss) source=AttackSource.Normal;
-            result=ResolveHit(TargetIndex,painters.Find(p=>p.Color==actor),grade,source);
-            acted.Add(actor);
+            result=ResolveHit(TargetIndex,painter,grade,source);
+            acted.Add(painter.Definition.Id);
             enemyActionApplied = false;
-            selected.Clear(); Phase = BattlePhase.Resolving; return true;
+            selected.Clear(); SelectedPainterIndex=-1; Phase = BattlePhase.Resolving; return true;
         }
         public static MixReaction EvaluateReaction(Pigment baseColor,double basePercent,Pigment finishColor,double finishPercent)
         {
@@ -332,36 +386,204 @@ namespace ProjectDW.Combat
                 return basePercent+finishPercent>=100 ? new MixReaction(NativeEffects[(int)baseColor],baseColor,100,finishColor,0) : null;
             return new MixReaction(FindRecipe(baseColor,finishColor),baseColor,basePercent,finishColor,finishPercent);
         }
+        public double PaintDose(PainterState painter, TimingGrade grade, AttackSource source, EnemyState target)
+        {
+            double dose=source==AttackSource.Skill ? painter.Definition.Passive==PainterPassive.Reservoir ? 60 : 45 : source==AttackSource.Timed && grade!=TimingGrade.Miss ? StrongPaintPercent : WeakPaintPercent;
+            // Counters always remain a weak ten-percent dab.
+            if(source==AttackSource.Counter) return WeakPaintPercent;
+            if(painter.Definition.Passive==PainterPassive.Reservoir && target.Paint==painter.Color) dose+=15;
+            if(painter.Definition.Passive==PainterPassive.DeepBlue && source==AttackSource.Timed && grade!=TimingGrade.Miss) dose+=10;
+            if(painter.Definition.Passive==PainterPassive.Ripple && !target.Paint.HasValue) dose+=15;
+            return dose;
+        }
+        public MixReaction PreviewReaction(bool skill=false)
+        {
+            if(SelectedPainter==null || Target?.Paint==null) return null;
+            return EvaluateReaction(Target.Paint.Value,Target.PaintPercent,SelectedPainter.Color,
+                PaintDose(SelectedPainter,TimingGrade.Perfect,skill ? AttackSource.Skill : AttackSource.Timed,Target));
+        }
+        public string ActionPreview(bool skill=false)
+        {
+            if(SelectedPainter==null || Target==null) return "화가와 적을 선택하세요";
+            var painter=SelectedPainter;
+            double dose=PaintDose(painter,TimingGrade.Perfect,skill ? AttackSource.Skill : AttackSource.Timed,Target);
+            var reaction=PreviewReaction(skill);
+            if(reaction==null) return $"성공 시 {Expeditions.ColorName(painter.Color)} {Math.Min(100,Target.PaintPercent+dose):0}% / 100% · 포화를 향해 채우기";
+            string kind=reaction.IsPure ? "100% 포화 폭발" : $"{reaction.Recipe.Name} {reaction.TotalPercent:0}% · 배합 {reaction.BaseRatio:P0} : {reaction.FinishRatio:P0}";
+            bool area=skill && painter.Definition.AreaSkill || reaction.Recipe.Spreads && (reaction.IsPure || reaction.TotalPercent>=60);
+            return kind+(area ? " · 전체 번짐!" : reaction.Recipe.Spreads ? " · 60%부터 주변 폭발" : "")+"\n"+reaction.Recipe.Description;
+        }
         TurnResult ResolveHit(int index,PainterState painter,TimingGrade grade,AttackSource source)
         {
-            var target=enemies[index];
-            var intent=IntentFor(index);
+            var target=enemies[index]; var intent=IntentFor(index); var passive=painter.Definition.Passive;
+            int actorIndex=painters.IndexOf(painter), chargeBefore=painter.Charge;
+            var healthBefore=new int[painters.Count]; var shieldsBefore=new int[painters.Count]; var chargesBefore=new int[painters.Count];
+            for(int i=0;i<painters.Count;i++) { healthBefore[i]=painters[i].Health; shieldsBefore[i]=painters[i].Shield; chargesBefore[i]=painters[i].Charge; }
+            string passiveText="";
+            bool hadBurn=target.Burn>0, hadSameColor=target.Paint==painter.Color;
             PaintStrength strength=source==AttackSource.Skill || source==AttackSource.Timed && grade!=TimingGrade.Miss ? PaintStrength.Strong : PaintStrength.Weak;
-            double incoming=strength==PaintStrength.Strong ? StrongPaintPercent : WeakPaintPercent;
+            double incoming=PaintDose(painter,grade,source,target);
+            if(incoming>(source==AttackSource.Skill ? 45 : strength==PaintStrength.Strong ? 30 : 10)) passiveText=painter.Definition.PassiveName;
             var reaction=target.Paint.HasValue ? EvaluateReaction(target.Paint.Value,target.PaintPercent,painter.Color,incoming) : null;
-            var recipe=reaction?.Recipe;
-            int timing=source==AttackSource.Timed || source==AttackSource.Skill ? grade==TimingGrade.Perfect ? 6 : grade==TimingGrade.Good ? 3 : 0 : 0;
-            int raw=(source==AttackSource.Counter ? CounterDamage : BaseDamage)+(reaction?.Damage ?? 0)+timing+target.ExposureBonus;
-            double guardFactor=.35+.65*(reaction?.GuardPenetration ?? 0);
-            int hit=intent.Guard ? (int)Math.Ceiling(raw*guardFactor) : raw;
+            int timing=(source==AttackSource.Timed || source==AttackSource.Skill) ? grade==TimingGrade.Perfect ? 6 : grade==TimingGrade.Good ? 3 : 0 : 0;
+            int bonus=passive==PainterPassive.Ember && reaction!=null && !reaction.IsPure ? 4 : 0;
+            if(bonus>0) passiveText=painter.Definition.PassiveName;
+            int nativeDamage=reaction==null && painter.Color==Pigment.Red ? 2 : 0;
+            int skillDamage=source==AttackSource.Skill ? passive==PainterPassive.Ember ? 12 : passive==PainterPassive.Afterglow ? 6 : 0 : 0;
+            int raw=(source==AttackSource.Counter ? CounterDamage : BaseDamage)+(reaction?.Damage ?? 0)+timing+target.ExposureBonus+bonus+nativeDamage+skillDamage;
+            int hit=intent.Guard && !(source==AttackSource.Skill && passive==PainterPassive.Prism) ? (int)Math.Ceiling(raw*(.35+.65*(reaction?.GuardPenetration ?? 0))) : raw;
             target.Health=Math.Max(0,target.Health-hit);
-            int heal=Math.Min(reaction?.Healing ?? 0,PainterState.MaxHealth-painter.Health);
-            painter.Health+=heal;
+            int heal=Math.Min(reaction?.Healing ?? 0,PainterState.MaxHealth-painter.Health); painter.Health+=heal;
             int shield=reaction?.Shield ?? 0; painter.Shield+=shield;
             target.ExposureBonus=intent.Guard ? reaction?.ExposureBonus ?? 0 : 0;
             bool canControl=intent.Damage>0 && !(source==AttackSource.Counter && enemyActionApplied);
             double control=(reaction!=null && (reaction.IsPure || intent.Charge) ? reaction.PrimaryControl : 0)+(reaction?.EchoControl ?? 0);
             int reduced=canControl ? Math.Min(intent.Damage,(int)Math.Round(intent.Damage*Math.Min(1,control),MidpointRounding.AwayFromZero)) : 0;
             target.DamageReduction=Math.Max(target.DamageReduction,reduced);
-            bool stopped=reduced>0 && reduced>=intent.Damage;
-            target.Stopped|=stopped;
+            bool stopped=reduced>0 && reduced>=intent.Damage; target.Stopped|=stopped;
             if(reaction!=null) { target.Paint=null; target.PaintPercent=0; }
-            else
+            else { target.Paint=painter.Color; target.PaintPercent=Math.Min(100,target.PaintPercent+incoming); }
+            if(reaction==null)
             {
-                target.Paint=painter.Color;
-                target.PaintPercent=Math.Min(100,target.PaintPercent+incoming);
+                if(painter.Color==Pigment.Yellow) { painter.Shield+=2; shield+=2; }
+                if(painter.Color==Pigment.Blue && canControl) { target.DamageReduction=Math.Max(target.DamageReduction,1); reduced=Math.Max(reduced,1); }
+                if(painter.Color==Pigment.White)
+                {
+                    PainterState ally=null;
+                    foreach(var p in painters) if(p.Alive && (ally==null || p.Health<ally.Health)) ally=p;
+                    if(ally!=null) { int amount=Math.Min(2,PainterState.MaxHealth-ally.Health); ally.Health+=amount; if(ally==painter) heal+=amount; }
+                }
             }
-            return new TurnResult(recipe,grade,hit,0,heal,stopped,target.ExposureBonus>=5,painter.Color,index,reaction?.TotalPercent ?? 0,source,strength,reaction,incoming,shield,reduced,target.ExposureBonus);
+            if(reaction?.IsPure==true)
+            {
+                foreach(var ally in painters) if(ally.Alive && ally!=painter)
+                {
+                    if(painter.Color==Pigment.Yellow) ally.Shield+=reaction.Shield;
+                    if(painter.Color==Pigment.White) ally.Health=Math.Min(PainterState.MaxHealth,ally.Health+reaction.Healing);
+                }
+            }
+            if(reaction!=null && passive==PainterPassive.Undertow && canControl)
+            { reduced=Math.Max(reduced,Math.Min(3,intent.Damage)); target.DamageReduction=Math.Max(target.DamageReduction,reduced); passiveText=painter.Definition.PassiveName; }
+            ApplyPigmentTraits(target,painter,reaction,hit,ref heal,ref shield,canControl);
+            if(reaction!=null && passive==PainterPassive.Kindle && target.Burn>0) { target.Burn+=2; passiveText=painter.Definition.PassiveName; }
+            if(hadBurn && passive==PainterPassive.Cinder) { painter.GainCharge(10); passiveText=painter.Definition.PassiveName; }
+            if(reaction!=null && passive==PainterPassive.Sprout) { int amount=Math.Min(3,PainterState.MaxHealth-painter.Health); painter.Health+=amount; heal+=amount; passiveText=painter.Definition.PassiveName; }
+            if(hadSameColor && passive==PainterPassive.Canopy) { foreach(var ally in painters) if(ally.Alive) { ally.Shield++; if(ally==painter) shield++; } passiveText=painter.Definition.PassiveName; }
+            if(reaction!=null && passive==PainterPassive.Engrave) { target.ExposureBonus+=4; passiveText=painter.Definition.PassiveName; }
+            if(reaction!=null && !reaction.IsPure && passive==PainterPassive.Alchemy) { target.Paint=painter.Color; target.PaintPercent=Math.Max(10,target.PaintPercent); passiveText=painter.Definition.PassiveName; }
+            if(source==AttackSource.Skill)
+            {
+                switch(passive)
+                {
+                    case PainterPassive.Afterglow:
+                        foreach(var ally in painters) if(ally.Alive && ally!=painter) ally.GainCharge(12);
+                        break;
+                    case PainterPassive.Chorus:
+                        foreach(var ally in painters) if(ally.Alive && ally!=painter) ally.GainCharge(20);
+                        break;
+                    case PainterPassive.Ward:
+                        foreach(var ally in painters) if(ally.Alive) { ally.Shield+=8; if(ally==painter) shield+=8; }
+                        break;
+                    case PainterPassive.DeepBlue:
+                        if(canControl) { reduced=intent.Damage; target.DamageReduction=reduced; target.Stopped=intent.Damage>0; stopped=target.Stopped; }
+                        break;
+                    case PainterPassive.Ripple: target.ExposureBonus=10; break;
+                    case PainterPassive.Prism: target.ExposureBonus=8; break;
+                    case PainterPassive.Tender:
+                        foreach(var ally in painters) if(ally.Alive) { int amount=Math.Min(6,PainterState.MaxHealth-ally.Health); ally.Health+=amount; if(ally==painter) heal+=amount; }
+                        break;
+                    case PainterPassive.Kindle: target.Burn=Math.Max(target.Burn,6); target.BurnTurns=2; break;
+                    case PainterPassive.Cinder: int ash=Math.Min(target.Health,target.Burn); target.Health-=ash; hit+=ash; break;
+                    case PainterPassive.Sprout:
+                        int growth=Math.Min(8,PainterState.MaxHealth-painter.Health); painter.Health+=growth; heal+=growth; painter.Shield+=5; shield+=5; break;
+                    case PainterPassive.Canopy:
+                        foreach(var ally in painters) if(ally.Alive) { ally.Shield+=5; if(ally==painter) shield+=5; } break;
+                    case PainterPassive.Engrave: target.ExposureBonus=14; break;
+                    case PainterPassive.Alchemy: target.Paint=painter.Color; target.PaintPercent=35; break;
+                    case PainterPassive.Encore:
+                        int selfHeal=Math.Min(5,PainterState.MaxHealth-painter.Health); painter.Health+=selfHeal; heal+=selfHeal; break;
+                }
+            }
+            // One spread wave per action. Its secondary reactions cannot recursively create more waves.
+            var splashes=new List<SplashImpact>();
+            bool area=source==AttackSource.Skill && painter.Definition.AreaSkill || reaction!=null && reaction.Recipe.Spreads && (reaction.IsPure || reaction.TotalPercent>=60);
+            if(area)
+            {
+                if(passive==PainterPassive.Overflow) passiveText=painter.Definition.PassiveName;
+                for(int i=0;i<enemies.Count;i++)
+                {
+                    if(i==index || !enemies[i].Alive) continue;
+                    var other=enemies[i]; var otherIntent=IntentFor(i);
+                    double dose=15+(passive==PainterPassive.Overflow ? 10 : 0);
+                    var chain=other.Paint.HasValue ? EvaluateReaction(other.Paint.Value,other.PaintPercent,painter.Color,dose) : null;
+                    int splashRaw=Math.Max(3,(int)Math.Ceiling((reaction?.Damage ?? 12)*.5))+(passive==PainterPassive.Overflow ? 5 : 0)+(chain?.Damage ?? 0);
+                    int damage=otherIntent.Guard ? (int)Math.Ceiling(splashRaw*(.35+.65*(chain?.GuardPenetration ?? 0))) : splashRaw;
+                    other.Health=Math.Max(0,other.Health-damage);
+                    if(chain!=null) { other.Paint=null; other.PaintPercent=0; }
+                    else { other.Paint=painter.Color; other.PaintPercent=Math.Min(100,other.PaintPercent+dose); }
+                    bool completed=source==AttackSource.Counter && i==enemyCursor && enemyActionApplied;
+                    double chainControl=(chain!=null && (chain.IsPure || otherIntent.Charge) ? chain.PrimaryControl : 0)+(chain?.EchoControl ?? 0);
+                    if(!completed)
+                    {
+                        int reduction=(int)Math.Round(otherIntent.Damage*Math.Min(1,chainControl),MidpointRounding.AwayFromZero);
+                        if(passive==PainterPassive.Undertow) { reduction=Math.Max(reduction,3); passiveText=painter.Definition.PassiveName; }
+                        other.DamageReduction=Math.Max(other.DamageReduction,reduction);
+                        other.Stopped|=otherIntent.Damage>0 && other.DamageReduction>=otherIntent.Damage;
+                    }
+                    other.ExposureBonus=otherIntent.Guard ? chain?.ExposureBonus ?? 0 : 0;
+                    int extraHeal=Math.Min(chain?.Healing ?? 0,PainterState.MaxHealth-painter.Health); painter.Health+=extraHeal; heal+=extraHeal;
+                    int extraShield=chain?.Shield ?? 0; painter.Shield+=extraShield; shield+=extraShield;
+                    ApplyPigmentTraits(other,painter,chain,damage,ref heal,ref shield,!completed);
+                    splashes.Add(new SplashImpact(i,damage,chain));
+                }
+            }
+            if(reaction!=null)
+            {
+                if(passive==PainterPassive.Ward || passive==PainterPassive.Tender || passive==PainterPassive.Afterglow)
+                {
+                    passiveText=painter.Definition.PassiveName;
+                    foreach(var ally in painters) if(ally.Alive)
+                    {
+                        if(passive==PainterPassive.Ward) { ally.Shield+=3; if(ally==painter) shield+=3; }
+                        if(passive==PainterPassive.Tender) { int amount=Math.Min(2,PainterState.MaxHealth-ally.Health); ally.Health+=amount; if(ally==painter) heal+=amount; }
+                        if(passive==PainterPassive.Afterglow && ally!=painter) ally.GainCharge(8);
+                    }
+                }
+            }
+            if(source!=AttackSource.Counter && grade==TimingGrade.Perfect && source!=AttackSource.Normal && passive==PainterPassive.Chorus)
+            { foreach(var ally in painters) if(ally.Alive) ally.GainCharge(5); passiveText=painter.Definition.PassiveName; }
+            if(source!=AttackSource.Skill)
+                painter.GainCharge(10+(source==AttackSource.Timed && grade==TimingGrade.Perfect ? 10 : 0)+(reaction!=null ? 20 : 0)+(reaction?.IsPure==true ? 10 : 0));
+            if(reaction!=null && !reaction.IsPure && passive==PainterPassive.Prism) { painter.GainCharge(15); passiveText=painter.Definition.PassiveName; }
+            if(source==AttackSource.Skill && passive==PainterPassive.Encore) { painter.GainCharge(25); passiveText=painter.Definition.PassiveName; }
+            var allies=new List<AllyImpact>();
+            for(int i=0;i<painters.Count;i++)
+            {
+                int healing=painters[i].Health-healthBefore[i], ward=painters[i].Shield-shieldsBefore[i];
+                int charge=painters[i].Charge-chargesBefore[i];
+                if(healing>0 || ward>0 || charge>0) allies.Add(new AllyImpact(i,healing,ward,Math.Max(0,charge)));
+            }
+            return new TurnResult(reaction?.Recipe,grade,hit,0,heal,stopped,intent.Guard && target.ExposureBonus>=5,painter.Color,index,reaction?.TotalPercent ?? 0,
+                source,strength,reaction,incoming,shield,reduced,target.ExposureBonus,actorIndex,painter.Charge-chargeBefore,passiveText,splashes.AsReadOnly(),allies.AsReadOnly());
+        }
+        void ApplyPigmentTraits(EnemyState target,PainterState painter,MixReaction reaction,int damage,ref int healing,ref int shield,bool canControl)
+        {
+            if(reaction==null)
+            {
+                if(painter.Color==Pigment.Orange) { target.Burn=Math.Min(6,target.Burn+1); target.BurnTurns=2; }
+                if(painter.Color==Pigment.Green) { int amount=Math.Min(1,PainterState.MaxHealth-painter.Health); painter.Health+=amount; healing+=amount; painter.Shield++; shield++; }
+                if(painter.Color==Pigment.Purple) target.ExposureBonus=Math.Max(1,target.ExposureBonus);
+                return;
+            }
+            var recipe=reaction.Recipe; double fullness=reaction.Fullness;
+            int Scale(int value) => Math.Max(value>0 ? 1 : 0,(int)Math.Round(value*fullness,MidpointRounding.AwayFromZero));
+            if(recipe.Burn>0) { target.Burn=Math.Max(target.Burn,Scale(recipe.Burn)); target.BurnTurns=2; }
+            if(recipe.Vulnerability>0) target.ExposureBonus=Math.Max(target.ExposureBonus,Scale(recipe.Vulnerability));
+            if(recipe.Suppression>0 && canControl) target.DamageReduction=Math.Max(target.DamageReduction,Scale(recipe.Suppression));
+            if(recipe.Charge>0) painter.GainCharge(Scale(recipe.Charge));
+            if(recipe.Residue>0) { target.Paint=painter.Color; target.PaintPercent=Scale(recipe.Residue); }
+            if(recipe.TeamHealing) foreach(var ally in painters) if(ally!=painter && ally.Alive) ally.Health=Math.Min(PainterState.MaxHealth,ally.Health+reaction.Healing);
+            if(recipe.Drains) { int amount=Math.Min(Math.Max(1,(int)Math.Ceiling(damage*.4)),PainterState.MaxHealth-painter.Health); painter.Health+=amount; healing+=amount; }
         }
         public bool CompletePlayerAction()
         {
@@ -382,6 +604,9 @@ namespace ProjectDW.Combat
             bool parried = CanDefend && defense != TimingGrade.Miss;
             if (!parried) Defender.Health = Math.Max(0, Defender.Health - IncomingDamage);
             counterPending = parried && !Intent.Ranged;
+            if(ActingEnemy.BurnTurns>0 && ActingEnemy.Burn>0)
+            { ActingEnemy.Health=Math.Max(0,ActingEnemy.Health-ActingEnemy.Burn); ActingEnemy.BurnTurns--; if(ActingEnemy.BurnTurns==0) ActingEnemy.Burn=0; }
+            if(!ActingEnemy.Alive) counterPending=false;
             enemyActionApplied = true;
             return true;
         }
@@ -424,7 +649,7 @@ namespace ProjectDW.Combat
         }
         void ResetHealth()
         {
-            painters.Clear(); foreach(var color in palette) painters.Add(new PainterState(color));
+            painters.Clear(); foreach(var id in party) painters.Add(new PainterState(id));
             Round = 1;
             ResetRound();
         }
@@ -432,18 +657,18 @@ namespace ProjectDW.Combat
         {
             enemies.Clear();
             int count = IsBossRound ? 1 : Round + 1;
-            for (int i = 0; i < count; i++) enemies.Add(new EnemyState(IsBossRound ? Location.Boss : $"{Location.Minion} {i+1}", IsBossRound ? MaxEnemyHealth : 18 + Round * 4, IsBossRound));
+            for (int i = 0; i < count; i++) enemies.Add(new EnemyState(IsBossRound ? Location.Boss : $"{Location.Minion} {i+1}", IsBossRound ? MaxEnemyHealth : 38 + Round * 8, IsBossRound));
             Turn = 0;
             TargetIndex = 0; enemyCursor = 0; DefenderIndex=0; acted.Clear();
             foreach(var painter in painters) painter.Shield=0;
             enemyActionApplied = false;
             counterPending = false;
-            selected.Clear();
+            selected.Clear(); SelectedPainterIndex=-1;
         }
         public bool Wait()
         {
             if(Phase != BattlePhase.Choose || selected.Count != 1 || !CanAct(selected[0])) return false;
-            acted.Add(selected[0]); selected.Clear(); Phase=BattlePhase.Resolving; return true;
+            acted.Add(SelectedPainter.Definition.Id); selected.Clear(); SelectedPainterIndex=-1; Phase=BattlePhase.Resolving; return true;
         }
         void BeginEnemyPhase()
         { Phase=BattlePhase.Enemy; enemyCursor=enemies.FindIndex(e=>e.Alive); PickDefender(); enemyActionApplied=false; }
