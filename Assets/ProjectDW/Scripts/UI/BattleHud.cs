@@ -1,5 +1,6 @@
 // Target: Unity 6000.6 / uGUI. Health follows every painter; the selection has a separate outline.
 using ProjectDW.Combat;
+using System.Collections.Generic;
 using ProjectDW.Presentation;
 using TMPro;
 using UnityEngine;
@@ -13,6 +14,11 @@ namespace ProjectDW.UI
         [SerializeField] TMP_FontAsset font;
         [SerializeField] Sprite panelSprite;
         CombatController controller;
+        TMP_Text actionFocus;
+        RectTransform targetMarker;
+        TargetArrow targetArrow;
+        readonly UnityEngine.UI.Button[] enemyTargets = new UnityEngine.UI.Button[3];
+        readonly TMP_Text[] painterNameLabels = new TMP_Text[4];
         Canvas canvas;
         RectTransform endPanel, pausePanel;
         TMP_Text endTitle, continueLabel;
@@ -94,6 +100,8 @@ namespace ProjectDW.UI
             var scaler=go.GetComponent<UnityEngine.UI.CanvasScaler>(); scaler.uiScaleMode=UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution=new Vector2(1600,900); scaler.matchWidthOrHeight=.5f;
             var root=go.transform;
+            var focusPanel=Panel("Current action panel",root,new Vector2(.22f,.91f),new Vector2(.78f,.975f),Palette.Alpha(Palette.Ink,.9f));
+            actionFocus=Label("Current action",focusPanel.transform,new Vector2(.03f,.06f),new Vector2(.97f,.94f),"",25,Palette.Paper,TextAlignmentOptions.Center);
             // A transparent click surface accepts the same timing input as Space / A.
             timingSurface=Button("Timing surface",root,Vector2.zero,Vector2.one,"",new Color(0,0,0,0),controller.Proceed,out _);
             var invisible=timingSurface.colors; invisible.normalColor=invisible.highlightedColor=invisible.pressedColor=invisible.selectedColor=Color.white; timingSurface.colors=invisible;
@@ -109,6 +117,9 @@ namespace ProjectDW.UI
                 label.fontStyle=FontStyles.Bold;
                 label.outlineColor=Palette.Paper; label.outlineWidth=.15f;
                 painterHealthLabels[i]=label;
+                var nameLabel=Label("Painter name "+i,root,new Vector2(.5f,.5f),new Vector2(.5f,.5f),"",19,Palette.Paper,TextAlignmentOptions.Center);
+                nameLabel.rectTransform.sizeDelta=new Vector2(100,32); nameLabel.outlineColor=Palette.Ink; nameLabel.outlineWidth=.18f;
+                painterNameLabels[i]=nameLabel;
                 var effect=Label("Ally effect "+i,root,new Vector2(.5f,.5f),new Vector2(.5f,.5f),"",24,Palette.Paper,TextAlignmentOptions.Center);
                 effect.rectTransform.sizeDelta=new Vector2(240,72);
                 effect.outlineColor=Palette.Ink; effect.outlineWidth=.18f;
@@ -133,6 +144,7 @@ namespace ProjectDW.UI
             for(int i=0;i<3;i++)
             {
                 int index=i;
+                enemyTargets[i]=Button("Select enemy body "+i,root,new Vector2(.5f,.5f),new Vector2(.5f,.5f),"",Color.clear,()=>controller.ChooseTarget(index),out _);
                 statusLabels[i]=Label("Enemy color status "+i,root,new Vector2(.5f,.5f),new Vector2(.5f,.5f),"",17,Palette.Paper,TextAlignmentOptions.Center);
                 statusLabels[i].rectTransform.sizeDelta=new Vector2(250,28); statusLabels[i].outlineColor=Palette.Ink; statusLabels[i].outlineWidth=.16f;
                 spreadLabels[i]=Label("Spread impact "+i,root,new Vector2(.5f,.5f),new Vector2(.5f,.5f),"",23,Palette.Paper,TextAlignmentOptions.Center);
@@ -146,12 +158,19 @@ namespace ProjectDW.UI
                 var rail=Panel("Enemy HP rail",enemyCards[i].transform,new Vector2(.06f,.08f),new Vector2(.94f,.18f),Palette.HealthEmpty);
                 enemyFills[i]=Panel("Enemy HP",rail.transform,Vector2.zero,Vector2.one,Palette.PigmentColor(Pigment.Red));
                 stackBadges[i]=Panel("Enemy paint stack "+i,root,new Vector2(.5f,.5f),new Vector2(.5f,.5f),Palette.Alpha(Palette.Ink,.88f)).rectTransform;
-                stackBadges[i].sizeDelta=new Vector2(144,36);
+                stackBadges[i].sizeDelta=new Vector2(270,58);
                 stackSwatches[i]=Panel("Paint pigment",stackBadges[i],new Vector2(.05f,.42f),new Vector2(.16f,.82f),Palette.Gold);
-                stackLabels[i]=Label("Paint percentage",stackBadges[i],new Vector2(.2f,.25f),new Vector2(.98f,1),"",19,Palette.Paper,TextAlignmentOptions.Center);
+                stackLabels[i]=Label("Paint percentage",stackBadges[i],new Vector2(.05f,.23f),new Vector2(.98f,1),"",17,Palette.Paper,TextAlignmentOptions.Center);
+                stackSwatches[i].gameObject.SetActive(false);
                 var paintRail=Panel("Paint capacity",stackBadges[i],new Vector2(.05f,.08f),new Vector2(.95f,.18f),Palette.HealthEmpty);
                 paintFills[i]=Panel("Paint fill",paintRail.transform,Vector2.zero,Vector2.one,Palette.Gold);
             }
+            targetMarker=Rect("Target arrow",root,new Vector2(.5f,.5f),new Vector2(.5f,.5f));
+            targetMarker.sizeDelta=new Vector2(40,46);
+            targetArrow=targetMarker.gameObject.AddComponent<TargetArrow>();
+            targetArrow.color=Palette.Gold; targetArrow.raycastTarget=false;
+            var arrowOutline=targetMarker.gameObject.AddComponent<UnityEngine.UI.Outline>();
+            arrowOutline.effectColor=Palette.Ink; arrowOutline.effectDistance=new Vector2(2,-2);
             impactLabel=Label("Impact effect",root,new Vector2(.5f,.5f),new Vector2(.5f,.5f),"",26,Palette.Paper,TextAlignmentOptions.Center);
             impactLabel.rectTransform.sizeDelta=new Vector2(360,125);
             impactLabel.outlineColor=Palette.Ink; impactLabel.outlineWidth=.18f;
@@ -175,8 +194,17 @@ namespace ProjectDW.UI
             for(int i=0;i<painterHealthLabels.Length;i++)
             {
                 bool visible=i<model.Painters.Count && model.Phase!=BattlePhase.Setup;
-                painterHealthLabels[i].gameObject.SetActive(visible);
-                if(visible) painterHealthLabels[i].text=$"{model.Painters[i].Health} / {PainterState.MaxHealth}";
+                painterHealthLabels[i].gameObject.SetActive(visible); painterNameLabels[i].gameObject.SetActive(visible);
+                if(visible)
+                {
+                    var painter=model.Painters[i];
+                    string state=controller.ActivePainterIndex==i ? "공격 중 · " : model.Phase==BattlePhase.Enemy && model.DefenderIndex==i ? "방어 대상 · " : model.SelectedPainterIndex==i ? "선택 · " : "";
+                    painterHealthLabels[i].text=$"{painter.Health} / {PainterState.MaxHealth}";
+                    painterHealthLabels[i].color=state.Length>0 ? Palette.Wine : Palette.Ink;
+                    painterNameLabels[i].text=painter.Name;
+                    painterNameLabels[i].color=state.Length>0 ? Palette.Gold : Palette.Paper;
+                    painterNameLabels[i].fontStyle=state.Length>0 ? FontStyles.Bold : FontStyles.Normal;
+                }
             }
             for(int i=0;i<painterTargets.Length;i++) painterTargets[i].gameObject.SetActive(choosing && i<model.Painters.Count && model.CanAct(i));
             attack.gameObject.SetActive(choosing); wait.gameObject.SetActive(choosing);
@@ -214,20 +242,27 @@ namespace ProjectDW.UI
                     var state=model.Enemies[i];
                     statusLabels[i].text=(state.Burn>0 ? $"잔불 {state.Burn} × {state.BurnTurns}  " : "")+(state.ExposureBonus>0 ? $"약점 +{state.ExposureBonus}  " : "")+(state.DamageReduction>0 ? $"피해 -{state.DamageReduction}" : "");
                 }
-                bool painted=visible && model.Enemies[i].Paint.HasValue && model.Enemies[i].PaintPercent>0;
+                var layers=visible ? (i==model.TargetIndex && controller.DisplayedReaction!=null ? controller.DisplayedReaction.RemainingPaint : model.Enemies[i].PaintLayers) : null;
+                double percent=0; if(layers!=null) foreach(var layer in layers) percent+=layer.Percent;
+                bool painted=visible && layers!=null && layers.Count>0 && percent>0;
                 stackBadges[i].gameObject.SetActive(painted);
                 if(painted)
                 {
-                    var pigment=model.Enemies[i].Paint.Value;
+                    var pigment=layers[layers.Count-1].Color;
                     stackSwatches[i].color=Palette.PigmentColor(pigment);
                     var paintedEnemy=model.Enemies[i];
-                    stackLabels[i].text=$"{Expeditions.ColorName(pigment)} {paintedEnemy.PaintPercent:0}%";
+                    var names=new List<string>();
+                    foreach(var layer in layers) names.Add($"<color=#{ColorUtility.ToHtmlStringRGB(Palette.PigmentColor(layer.Color))}>{Expeditions.ColorName(layer.Color)} {layer.Percent:0}</color>");
+                    stackLabels[i].text=string.Join(" → ",names)+$"\n{percent:0}% / 100%";
                     paintFills[i].color=Palette.PigmentColor(pigment);
-                    paintFills[i].rectTransform.anchorMax=new Vector2((float)(paintedEnemy.PaintPercent/100),1);
+                    paintFills[i].rectTransform.anchorMax=new Vector2(Mathf.Clamp01((float)(percent/100)),1);
                 }
                 enemyCards[i].gameObject.SetActive(visible); if(!visible) continue;
                 var enemy=model.Enemies[i];
-                enemyLabels[i].text=enemy.Name;
+                enemyLabels[i].gameObject.SetActive(true);
+                enemyLabels[i].text=(model.Phase==BattlePhase.Enemy && ReferenceEquals(enemy,model.ActingEnemy) ? "공격 중 · " : "")+enemy.Name;
+                enemyLabels[i].rectTransform.anchorMin=new Vector2(-.3f,1.04f); enemyLabels[i].rectTransform.anchorMax=new Vector2(1.3f,1.65f);
+                enemyLabels[i].outlineColor=Palette.Ink; enemyLabels[i].outlineWidth=.18f;
                 enemyNumbers[i].text=$"{enemy.Health} / {enemy.MaxHealth}";
                 enemyFills[i].rectTransform.anchorMax=new Vector2(enemy.Health/(float)enemy.MaxHealth,1);
                 // Health remains visible during animation; click input is only accepted in Choose.
@@ -238,6 +273,10 @@ namespace ProjectDW.UI
                 enemyNumbers[i].outlineColor=model.IsBossRound ? Palette.Ink : Palette.Paper;
                 enemyNumbers[i].outlineWidth=.12f;
             }
+            actionFocus.text=controller.CurrentActionText+(choosing ? " · 적 클릭 / Q·E: 적 변경" : "");
+            targetMarker.gameObject.SetActive(!end && model.Phase!=BattlePhase.Setup);
+            targetArrow.color=model.Phase==BattlePhase.Enemy ? Palette.Wine : Palette.Gold;
+            for(int i=0;i<enemyTargets.Length;i++) enemyTargets[i].gameObject.SetActive(choosing && i<model.Enemies.Count && model.Enemies[i].Alive && !controller.Paused);
             endPanel.gameObject.SetActive(end);
             endTitle.text=model.Phase==BattlePhase.RoundCleared ? $"{model.Round}라운드 완료" : model.Phase==BattlePhase.Won ? $"{model.Location.Name} 완료" : "원정 실패";
             continueLabel.text=model.Phase==BattlePhase.RoundCleared ? "다음 라운드" : "다시 도전";
@@ -245,7 +284,7 @@ namespace ProjectDW.UI
         }
         public void ShowImpact(TurnResult result)
         {
-            string effect=result.Recipe==null ? result.Actor==Pigment.Red ? "진홍 강타" : result.Actor==Pigment.Yellow ? "빛의 가호 · 보호막" : result.Actor==Pigment.Blue ? "물결 압박 · 공격 약화" : "여백 · 가장 약한 아군 회복" : "";
+            string effect="";
             if(result.Recipe!=null)
             {
                 switch(result.Recipe.Name)
@@ -258,7 +297,7 @@ namespace ProjectDW.UI
                 }
                 if(result.Reaction?.IsPure ?? false) effect=result.Recipe.Move+" · 100%";
             }
-            if(result.Allies!=null) foreach(var ally in result.Allies)
+            if(result.Allies!=null && (result.Reaction!=null || result.Source==AttackSource.Skill)) foreach(var ally in result.Allies)
             {
                 string friendly=ally.Healing>0 ? $"회복 +{ally.Healing}" : "";
                 if(ally.Shield>0) friendly+=(friendly.Length>0 ? "\n" : "")+$"보호막 +{ally.Shield}";
@@ -307,6 +346,7 @@ namespace ProjectDW.UI
                 return new Vector2((viewport.x-.5f)*root.rect.width,(viewport.y-.5f)*root.rect.height);
             }
             for(int i=0;i<painterHealthLabels.Length;i++) if(painterHealthLabels[i].gameObject.activeSelf) painterHealthLabels[i].rectTransform.anchoredPosition=Project(controller.Stage.PainterLabelPosition(i));
+            for(int i=0;i<painterNameLabels.Length;i++) if(painterNameLabels[i].gameObject.activeSelf) painterNameLabels[i].rectTransform.anchoredPosition=Project(controller.Stage.PainterClickPosition(i))+Vector2.up*90;
             for(int i=0;i<allyEffectLabels.Length;i++)
             {
                 if(!allyEffectLabels[i].gameObject.activeSelf) continue;
@@ -323,10 +363,15 @@ namespace ProjectDW.UI
             }
             for(int i=0;i<enemyCards.Length && i<controller.Model.Enemies.Count;i++)
             {
-                statusLabels[i].rectTransform.anchoredPosition=Project(controller.Stage.EnemyStackPosition(i))+Vector2.up*30;
+                statusLabels[i].rectTransform.anchoredPosition=Project(controller.Stage.EnemyStackPosition(i))+Vector2.up*113;
+                var targetRect=(RectTransform)enemyTargets[i].transform;
+                targetRect.sizeDelta=new Vector2(controller.Model.IsBossRound ? 260 : 140,controller.Model.IsBossRound ? 240 : 145);
+                targetRect.anchoredPosition=Project(controller.Stage.EnemyFootPosition(i))+Vector2.up*(controller.Model.IsBossRound ? 130 : 72);
+                bool marked=controller.Model.Phase==BattlePhase.Enemy ? ReferenceEquals(controller.Model.Enemies[i],controller.Model.ActingEnemy) : i==controller.Model.TargetIndex;
+                if(marked) targetMarker.anchoredPosition=Project(controller.Stage.EnemyStackPosition(i))+Vector2.up*70;
                 if(stackBadges[i].gameObject.activeSelf)
                 {
-                    stackBadges[i].sizeDelta=new Vector2(controller.Model.IsBossRound ? 144 : 126,36);
+                    stackBadges[i].sizeDelta=new Vector2(270,78);
                     stackBadges[i].anchoredPosition=Project(controller.Stage.EnemyStackPosition(i));
                 }
                 if(!enemyCards[i].gameObject.activeSelf) continue;

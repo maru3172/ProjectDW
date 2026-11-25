@@ -27,6 +27,19 @@ namespace ProjectDW.Combat
         public MixRecipe AppliedPaint { get; private set; }
         public int FocusedColor { get; private set; }
         public int ResolvedTurns { get; private set; }
+        public int ActivePainterIndex { get; private set; } = -1;
+        public MixReaction DisplayedReaction { get; private set; }
+        public string CurrentActionText
+        {
+            get
+            {
+                if(Model.Phase==BattlePhase.Enemy) return $"적 공격 · {Model.ActingEnemy.Name} → {Model.Defender.Name} · {Model.Intent.Name}";
+                if(Model.Phase==BattlePhase.Resolving)
+                    return ActivePainterIndex>=0 ? $"공격 중 · {Model.Painters[ActivePainterIndex].Name} → {Model.Target.Name}" : $"{(AppliedPaint!=null ? "효과 발동" : "물감 누적")} · {Model.Target.Name}";
+                if(Model.SelectedPainter!=null) return $"{(Model.Phase==BattlePhase.Timing ? "공격 준비" : "선택")} · {Model.SelectedPainter.Name} → {Model.Target.Name}";
+                return Model.Phase==BattlePhase.RoundCleared ? "라운드 완료" : Model.Finished ? "전투 종료" : "공격할 화가와 대상을 선택하세요";
+            }
+        }
         public double TimingElapsed => Math.Max(0, (Paused ? pauseAt : Time.unscaledTimeAsDouble) - timingStarted);
         public bool AwaitingAttackInput => Model.Phase == BattlePhase.Timing && !pendingGrade.HasValue;
         public bool AwaitingDefenseInput => Model.CanDefend && !defenseGrade.HasValue;
@@ -194,18 +207,49 @@ namespace ProjectDW.Combat
         {
             if(!Model.TryResolve(grade,out var result,usingSkill ? AttackSource.Skill : AttackSource.Timed)) return;
             usingSkill=false;
+            ActivePainterIndex=result.ActorIndex;
             ResolvedTurns++;
             AppliedPaint = result.Recipe;
             LastJudgment=grade==TimingGrade.Perfect?"정확한 타격 · 피해 +6":grade==TimingGrade.Good?"타이밍 성공 · 피해 +3":"타이밍을 놓쳤어요 · 기본 효과 발동";
             LastMessage=$"{Model.Painters[result.ActorIndex].Name} · "+(result.Recipe != null ? $"{result.Recipe.Name} 발동 · " : $"{Expeditions.ColorName(result.Actor)} {Model.Target.PaintPercent:0}% · ")+$"{result.Outgoing} 피해"+
                 (result.BrokeGuard?" · 방어 파괴":"")+
                 (result.Healed>0?$" · 체력 {result.Healed} 회복":"");
-            Play(hit); Refresh(); stage.ShowAllyEffect(result); hud.ShowImpact(result); StartCoroutine(Present(result));
+            Play(hit); Refresh(); StartCoroutine(Present(result));
         }
         IEnumerator Present(TurnResult result, bool showAttack = true)
         {
-            if(showAttack) yield return stage.FinishPlayerSwing(result, true, Model.Target.PaintPercent);
+            if(showAttack)
+            {
+                bool accumulating=result.Reaction==null && result.Source!=AttackSource.Skill;
+                if(accumulating)
+                {
+                    hud.ShowImpact(result);
+                    yield return stage.PlayPlayerEffect(result,true,Model.Target.PaintPercent);
+                }
+                yield return stage.FinishPlayerSwing(result);
+                ActivePainterIndex=-1;
+                Refresh();
+                var steps=result.Steps;
+                for(int i=0;i<(steps?.Count ?? 0);i++)
+                {
+                    var step=steps[i]; DisplayedReaction=i<steps.Count-1 ? step.Reaction : null;
+                    if(step.Reaction!=null)
+                        LastMessage=$"{Model.Painters[result.ActorIndex].Name} → {Model.Target.Name} · {i+1}/{steps.Count}연쇄 · {Expeditions.ColorName(step.Reaction.BaseColor)} + {Expeditions.ColorName(step.Reaction.FinishColor)} · {step.Recipe.Name} · {step.Outgoing} 피해";
+                    Refresh();
+                    if(!accumulating)
+                    {
+                        stage.ShowAllyEffect(step); hud.ShowImpact(step);
+                        yield return stage.PlayPlayerEffect(step,true,Model.Target.PaintPercent);
+                    }
+                }
+                if(!accumulating && (steps==null || steps.Count==0))
+                {
+                    stage.ShowAllyEffect(result); hud.ShowImpact(result);
+                    yield return stage.PlayPlayerEffect(result,true,Model.Target.PaintPercent);
+                }
+            }
             while(Paused) yield return null;
+            DisplayedReaction=null; ActivePainterIndex=-1;
             Model.CompletePlayerAction();
             stage.SyncEnemies(Model);
             while (Model.Phase == BattlePhase.Enemy)

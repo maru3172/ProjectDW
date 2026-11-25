@@ -46,7 +46,7 @@ namespace ProjectDW.Editor
             Finish(setup); Check(!setup.SelectPainter(0) && setup.SelectPainter(2),"spent painter cannot act twice");
             Check(!setup.SetParty(new[]{0,3,6,9}) && !setup.SelectTarget(-1),"phase and target validation");
             var normal=Fresh(2,3,7,11); var weak=Hit(normal,0,TimingGrade.Perfect,AttackSource.Normal);
-            Check(weak.Outgoing==CombatModel.BaseDamage+2 && weak.IncomingPercent==10 && weak.Strength==PaintStrength.Weak,"ordinary hit is a weak ten-percent dab");
+            Check(weak.Outgoing==CombatModel.BaseDamage && weak.IncomingPercent==10 && weak.Strength==PaintStrength.Weak,"ordinary hit is a weak ten-percent dab without an early color effect");
             var timed=Fresh(2,3,7,11); Check(Hit(timed,0).IncomingPercent==30,"timed hit fills thirty percent");
             var skill=Fresh(2,3,7,11); skill.SelectPainter(0); skill.BeginTiming();
             Check(!skill.TryResolve(TimingGrade.Perfect,out _,AttackSource.Skill) && skill.Target.PaintPercent==0,"uncharged skill rejected without changing paint");
@@ -57,7 +57,7 @@ namespace ProjectDW.Editor
                 var half=CombatModel.EvaluateReaction(recipe.First,50,recipe.Second,50);
                 var small=CombatModel.EvaluateReaction(recipe.First,10,recipe.Second,10);
                 Check(half.Recipe==recipe && Near(half.BaseRatio,.5) && Near(half.Fullness,1),"all twenty-one fifty-fifty recipes");
-                Check(half.Damage>=small.Damage && half.Healing>=small.Healing && half.Shield>=small.Shield,"filling more paint strengthens mixed effects");
+                Check(small==null,"every mixture waits until one hundred percent");
                 Check(half.Echoes.Count==2 && half.Echoes.All(e=>e.Power<=.0375001),"two faint native echoes");
             }
             var rb=CombatModel.EvaluateReaction(Pigment.Red,50,Pigment.Blue,50);
@@ -72,13 +72,13 @@ namespace ProjectDW.Editor
                 var pure=CombatModel.EvaluateReaction(color,90,color,30); var native=CombatModel.NativeEffects[(int)color];
                 Check(pure.IsPure && pure.TotalPercent==100 && pure.Echoes.Count==0 && pure.Damage==native.Damage,"pure saturation caps at one hundred without recursive echoes");
             }
-            var ruby=Fresh(0,3,7,11); Paint(ruby,0,Pigment.Blue,30); var rubyHit=Hit(ruby,0);
-            var rose=Fresh(2,3,7,11); Paint(rose,0,Pigment.Blue,30); var roseHit=Hit(rose,0);
+            var ruby=Fresh(0,3,7,11); Paint(ruby,0,Pigment.Blue,70); var rubyHit=Hit(ruby,0);
+            var rose=Fresh(2,3,7,11); Paint(rose,0,Pigment.Blue,70); var roseHit=Hit(rose,0);
             Check(rubyHit.Outgoing==roseHit.Outgoing+4 && rubyHit.PassiveTriggered=="불씨","Ruby amplifies mixed reaction by four");
             Check(rose.Painters.Skip(1).All(p=>p.Charge==8),"Rose relays eight charge to other living allies");
-            var danbi=Fresh(1,3,7,11); Paint(danbi,0,Pigment.Yellow,30); Paint(danbi,1,Pigment.Blue,20); var overflow=Hit(danbi,0);
-            Check(overflow.Splashes.Count==1 && overflow.Splashes[0].Reaction!=null && danbi.Enemies[1].Paint==null,"spread reacts with independently prepared neighboring paint");
-            Check(overflow.Splashes[0].Reaction.FinishPercent==25 && overflow.PassiveTriggered=="넘치는 열정","Danbi spreads an extra ten percent");
+            var danbi=Fresh(1,3,7,11); Paint(danbi,0,Pigment.Yellow,70); Paint(danbi,1,Pigment.Blue,80); var overflow=Hit(danbi,0);
+            Check(overflow.Splashes.Count==1 && overflow.Splashes[0].Reaction!=null && danbi.Enemies[1].Paint==Pigment.Red && Near(danbi.Enemies[1].PaintPercent,5),"spread independently bursts at one hundred and keeps five percent overflow");
+            Check(overflow.Splashes[0].Reaction.FinishPercent==20 && overflow.PassiveTriggered=="넘치는 열정","Danbi spreads twenty-five and consumes only twenty");
             foreach(var recipe in CombatModel.Recipes)
             {
                 var ids=new[]{PainterRoster.DefaultId(recipe.Second)}.Concat(PainterRoster.All.Select(p=>p.Id).Where(id=>id!=PainterRoster.DefaultId(recipe.Second)).Take(3)).ToArray();
@@ -99,19 +99,19 @@ namespace ProjectDW.Editor
             var nativeBlue=Fresh(); Paint(nativeBlue,0,Pigment.Blue,90); var blueHit=Hit(nativeBlue,2,TimingGrade.Miss,AttackSource.Normal);
             Check(blueHit.Stopped && blueHit.Splashes.Count==0 && nativeBlue.Enemies[1].DamageReduction==0,"blue saturation suppresses exactly one enemy");
             var noah=Fresh(); Paint(noah,0,Pigment.Yellow,30); Check(Hit(noah,1).IncomingPercent==45 && noah.Target.PaintPercent==75,"Noah fills an existing matching color fifteen faster");
-            var yuna=Fresh(2,4,7,11); Paint(yuna,0,Pigment.Red,30); Hit(yuna,1);
+            var yuna=Fresh(2,4,7,11); Paint(yuna,0,Pigment.Red,70); Hit(yuna,1);
             Check(yuna.Painters.All(p=>p.Shield>=3) && yuna.Painters.Where((p,i)=>i!=1).All(p=>p.Shield==3),"Yuna reaction shields all four living allies");
             var raon=Fresh(2,5,7,11); Hit(raon,1,TimingGrade.Perfect);
             Check(raon.Painters[1].Charge==25 && raon.Painters.Where((p,i)=>i!=1).All(p=>p.Charge==5),"Raon perfect charges the whole party");
             var miru=Fresh(); Check(Hit(miru,2).IncomingPercent==40,"Miru's timed hit deposits forty percent");
-            var haeon=Fresh(2,3,7,11); Paint(haeon,0,Pigment.Red,30); Hit(haeon,2);
+            var haeon=Fresh(2,3,7,11); Paint(haeon,0,Pigment.Red,70); Hit(haeon,2);
             Check(haeon.Enemies[0].DamageReduction>=3 && haeon.Enemies[1].DamageReduction==0,"Haeon reaction weakens only its target");
             var ian=Fresh(2,3,8,11); var ripple=Hit(ian,2);
             Check(ripple.IncomingPercent==45 && ripple.Splashes.Count==0,"Ian lays down forty-five percent on an empty target without area damage");
             var below=Fresh(2,3,7,11); Paint(below,0,Pigment.Red,10); Check(Hit(below,2).Splashes.Count==0,"purple remains single target at low concentration");
-            var soi=Fresh(); foreach(var p in soi.Painters) Set(p,"Health",19); Paint(soi,0,Pigment.Red,30); Hit(soi,3);
+            var soi=Fresh(); foreach(var p in soi.Painters) Set(p,"Health",19); Paint(soi,0,Pigment.Red,70); Hit(soi,3);
             Check(soi.Painters.Take(3).All(p=>p.Health==21),"Soi's reaction heals the other three painters");
-            var luna=Fresh(2,3,7,10); Paint(luna,0,Pigment.Yellow,30); Hit(luna,3);
+            var luna=Fresh(2,3,7,10); Paint(luna,0,Pigment.Yellow,70); Hit(luna,3);
             Check(luna.Painters[3].Charge==45,"Luna earns fifteen extra charge from mixing");
             var monet=Fresh(2,3,7,11); Set(monet.Painters[3],"Charge",100); Hit(monet,3,TimingGrade.Good,AttackSource.Skill);
             Check(monet.Painters[3].Charge==25,"Monet keeps twenty-five charge after casting");
@@ -127,14 +127,61 @@ namespace ProjectDW.Editor
             Check(sprout.Painters[0].Health==20 && sprout.Painters[0].Shield==8 && absorb.Splashes.Count==0,"green saturation restores the caster plus Sprout passive");
             var violet=Fresh(16,3,7,11); Paint(violet,0,Pigment.Purple,90); var mark=Hit(violet,0,TimingGrade.Miss,AttackSource.Normal);
             Check(violet.Target.ExposureBonus==16 && mark.Splashes.Count==0,"purple saturation and Engrave build a single-target weak spot");
-            var alchemy=Fresh(17,3,7,11); Paint(alchemy,0,Pigment.White,40); var residue=Hit(alchemy,0);
+            var alchemy=Fresh(17,3,7,11); Paint(alchemy,0,Pigment.White,70); var residue=Hit(alchemy,0);
             Check(alchemy.Target.Paint==Pigment.Purple && alchemy.Target.PaintPercent>=10 && residue.Reaction!=null,"Alchemy keeps its finishing pigment after a mixture");
-            var regen=Fresh(14,3,7,11); Paint(regen,0,Pigment.Yellow,50); foreach(var ally in regen.Painters) Set(ally,"Health",10); Hit(regen,0);
+            var regen=Fresh(14,3,7,11); Paint(regen,0,Pigment.Yellow,70); foreach(var ally in regen.Painters) Set(ally,"Health",10); Hit(regen,0);
             Check(regen.Painters.All(p=>p.Health>10),"lime mixture heals the party without requiring white pigment");
-            var mint=Fresh(14,3,7,11); Paint(mint,0,Pigment.White,50); Hit(mint,0);
+            var mint=Fresh(14,3,7,11); Paint(mint,0,Pigment.White,70); Hit(mint,0);
             Check(mint.Painters[0].Shield>0,"mint grants a shield without requiring yellow pigment");
-            var dead=Fresh(2,3,7,11); Set(dead.Painters[1],"Health",0); Paint(dead,0,Pigment.Blue,30); Hit(dead,0);
+            var dead=Fresh(2,3,7,11); Set(dead.Painters[1],"Health",0); Paint(dead,0,Pigment.Blue,70); Hit(dead,0);
             Check(dead.Painters[1].Charge==0 && !dead.CanAct(1),"dead allies receive neither charge nor turns");
+            var multi=Fresh(2,5,7,11);
+            Set(multi.Target,"Health",190);
+            Set(multi.Painters[3],"Health",5);
+            Hit(multi,0); Finish(multi);
+            var blueLayer=Hit(multi,2); Finish(multi);
+            Check(blueLayer.Reaction==null && multi.Target.PaintLayers.Select(l=>l.Color).SequenceEqual(new[]{Pigment.Red,Pigment.Blue}) && Near(multi.Target.PaintPercent,60),"two colors accumulate without an early burst");
+            Hit(multi,1); Finish(multi);
+            Check(Near(multi.Target.PaintPercent,90) && multi.Target.PaintLayers.Count==3,"three colors remain queued below one hundred");
+            Check(multi.SelectPainter(3),"choose white for chain preview");
+            var forecast=multi.PreviewReactions();
+            Check(forecast.Count==3 && Near(multi.Target.PaintPercent,90) && multi.Target.PaintLayers.Count==3,"preview lists all three steps without mutating paint");
+            var sequence=Hit(multi,3);
+            Check(sequence.Steps.Count==3 && sequence.Steps.Select(s=>s.Reaction.BaseColor).SequenceEqual(new[]{Pigment.Red,Pigment.Blue,Pigment.Yellow}) && sequence.Steps.Select(s=>s.Reaction.FinishColor).SequenceEqual(new[]{Pigment.Blue,Pigment.Yellow,Pigment.White}),"red-blue-yellow-white resolves RB then BY then YW in arrival order");
+            Check(sequence.Steps[0].Reaction.RemainingPaint.Select(l=>l.Color).SequenceEqual(new[]{Pigment.Blue,Pigment.Yellow,Pigment.White}) && sequence.Steps[1].Reaction.RemainingPaint.Select(l=>l.Color).SequenceEqual(new[]{Pigment.Yellow,Pigment.White}),"each detonation removes only the leading layer before the next pair");
+            Check(sequence.ConsumedPercent==100 && Near(multi.Target.PaintPercent,20) && multi.Target.PaintLayers.Count==1 && multi.Target.Paint==Pigment.White,"one gauge consumed, exact incoming-color overflow starts next gauge");
+            Check(sequence.Outgoing==sequence.Steps.Sum(s=>s.Outgoing) && sequence.Steps.All(s=>Near(s.Reaction.Fullness,1)) && sequence.Steps[2].Shielded>0 && sequence.Healed>0,"every chained pair applies its damage, full-gauge numeric effects and native echoes");
+            Check(sequence.Steps[0].IncomingPercent==30 && sequence.Steps.Skip(1).All(s=>s.IncomingPercent==0) && multi.ActionsRemaining==0,"chain adds paint and spends a painter action only once");
+            var triple=Fresh(2,5,7,11); Paint(triple,0,Pigment.Red,40); Hit(triple,2); Finish(triple); var twoBursts=Hit(triple,1);
+            Check(twoBursts.Steps.Count==2 && twoBursts.Steps[0].Recipe==CombatModel.FindRecipe(Pigment.Red,Pigment.Blue) && twoBursts.Steps[1].Recipe==CombatModel.FindRecipe(Pigment.Blue,Pigment.Yellow) && triple.Target.PaintLayers.Count==0,"exact one hundred with three colors produces exactly RB then BY, with no final pure-color burst");
+            var pureOverflow=Fresh(0,2,7,11); Paint(pureOverflow,0,Pigment.Red,90); var over=Hit(pureOverflow,1);
+            Check(over.Reaction.IsPure && Near(pureOverflow.Target.PaintPercent,20) && pureOverflow.Target.Paint==Pigment.Red,"single-color burst also carries excess twenty percent forward");
+            var repeat=Fresh(0,2,7,11); Set(repeat.Target,"Health",190); Hit(repeat,0); Finish(repeat); Hit(repeat,2); Finish(repeat); Hit(repeat,1); Finish(repeat); var repeatChain=Hit(repeat,3);
+            Check(repeatChain.Steps.Count==3 && repeatChain.Steps[0].Reaction.BaseColor==Pigment.Red && repeatChain.Steps[1].Reaction.BaseColor==Pigment.Blue && repeatChain.Steps[1].Reaction.FinishColor==Pigment.Red,"same color separated by another color retains its place in the queue");
+            foreach(Pigment color in Enum.GetValues(typeof(Pigment)))
+            {
+                int id=PainterRoster.DefaultId(color);
+                var build=Fresh(new[]{id}.Concat(PainterRoster.All.Select(p=>p.Id).Where(other=>other!=id).Take(3)).ToArray());
+                foreach(var ally in build.Painters) Set(ally,"Health",10);
+                var dab=Hit(build,0);
+                Check(build.Target.PaintPercent>0 && build.Target.PaintPercent<100 && dab.Reaction==null && dab.Steps.Count==1,"paint builds below one hundred without a reaction");
+                Check(dab.Outgoing==CombatModel.BaseDamage+3 && dab.Healed==0 && dab.Shielded==0 && dab.Splashes.Count==0 && build.Target.Burn==0 && build.Target.ExposureBonus==0 && build.Target.DamageReduction==0 && build.Painters.All(p=>p.Health==10 && p.Shield==0),"basic pigment effects wait for a full gauge");
+            }
+            CombatModel ChainTarget(int health)
+            {
+                var m=Fresh(2,5,7,11);
+                var layers=new[]{new PaintLayer(Pigment.Red,30),new PaintLayer(Pigment.Blue,30),new PaintLayer(Pigment.Yellow,30)};
+                typeof(EnemyState).GetMethod("SetPaintLayers",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).Invoke(m.Target,new object[]{layers});
+                Set(m.Target,"Health",health); foreach(var ally in m.Painters) Set(ally,"Health",5);
+                return m;
+            }
+            var surviving=ChainTarget(190); var fullChain=Hit(surviving,3);
+            Check(fullChain.Steps.Count==3,"living target receives all chained pairs");
+            var firstKill=ChainTarget(1); var firstLast=Hit(firstKill,3);
+            Check(!firstKill.Target.Alive && firstLast.Steps.Count==1 && firstLast.Steps[0].Reaction!=null && firstLast.Outgoing==firstLast.Steps[0].Outgoing,"lethal first reaction is retained and later chain damage is canceled");
+            Check(firstKill.Painters.All(p=>p.Health==5 && p.Shield==0) && firstLast.Splashes.Count==0,"canceled yellow-white reaction grants no healing, shields or spread");
+            var middleKill=ChainTarget(fullChain.Steps[0].Outgoing+1); var middleLast=Hit(middleKill,3);
+            Check(!middleKill.Target.Alive && middleLast.Steps.Count==2 && middleLast.Steps[1].Reaction!=null && middleLast.Steps.All(s=>s.Recipe!=CombatModel.FindRecipe(Pigment.Yellow,Pigment.White)),"lethal middle reaction plays and the remaining pair is canceled");
             bool rejected=false; try { CombatModel.EvaluateReaction(Pigment.Red,double.NaN,Pigment.Blue,10); } catch(ArgumentOutOfRangeException) { rejected=true; }
             Check(rejected && CombatModel.Judge(double.NaN)==TimingGrade.Miss && CombatModel.JudgeDefense(CombatModel.EnemyContactSeconds)==TimingGrade.Perfect,"invalid inputs and defense timing");
             // Drive complete expeditions with every roster, exercising four actions, enemy phases, counters, round cleanup and retries.

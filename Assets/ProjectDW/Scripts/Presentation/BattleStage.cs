@@ -734,6 +734,7 @@ namespace ProjectDW.Presentation
         }
         public void ShowAllyEffect(TurnResult result)
         {
+            if(result.Reaction==null && result.Source!=AttackSource.Skill) return;
             if(result.Allies==null) return;
             float fullness=(float)(result.Reaction?.Fullness ?? Math.Min(1,result.IncomingPercent/100));
             bool pure=result.Reaction?.IsPure ?? false;
@@ -865,7 +866,36 @@ namespace ProjectDW.Presentation
             impactCue.gameObject.SetActive(awaitingInput && elapsed >= CombatModel.TargetSeconds - CombatModel.GoodWindow);
         }
 
-        public IEnumerator FinishPlayerSwing(TurnResult result, bool applyPaint = true, double paintPercent = 0)
+        public IEnumerator FinishPlayerSwing(TurnResult result)
+        {
+            if (!world || !enemy) yield break;
+            if (impactCue) impactCue.gameObject.SetActive(false);
+            var brush = attacker >= 0 ? brushes[attacker] : null;
+            var brushTip = brush ? brush.TransformPoint(new Vector3(.45f, 1.1f, 0)) : world.TransformPoint(enemyHome + Vector3.left * 2);
+            DrawArc(brushTip, enemy.TransformPoint(PaintCenter), Palette.PigmentColor(result.Actor), .7f, .16f);
+            yield return Animate(.16f, t =>
+            {
+                if (brush) brush.localRotation = Quaternion.Euler(0, 0, -45 - 19 * Mathf.SmoothStep(0, 1, t));
+                enemy.localPosition = enemyHome + Vector3.right * (.22f * Mathf.Sin(t * Mathf.PI));
+            });
+            ClearStroke();
+            if (attacker >= 0 && heroes[attacker] && brush)
+            {
+                var hero = heroes[attacker];
+                var start = hero.localPosition;
+                var startRotation = brush.localRotation;
+                yield return Animate(.29f, t =>
+                {
+                    hero.localPosition = Vector3.Lerp(start, homes[attacker], Mathf.SmoothStep(0, 1, t));
+                    brush.localRotation = Quaternion.Slerp(startRotation, Quaternion.identity, t);
+                });
+            }
+            enemy.localPosition = enemyHome;
+            enemy.localScale = Vector3.one;
+            attacker = -1;
+        }
+
+        public IEnumerator PlayPlayerEffect(TurnResult result, bool applyPaint = true, double paintPercent = 0)
         {
             if (!world || !enemy) yield break;
             if (impactCue) impactCue.gameObject.SetActive(false);
@@ -875,6 +905,16 @@ namespace ProjectDW.Presentation
             var freshColor = Palette.PigmentColor(result.Actor);
             if(result.Strength==PaintStrength.Weak) freshColor=Color.Lerp(freshColor,Palette.Paper,.28f);
             var paintMaterial = Mat(color);
+            if(result.Reaction==null && result.Source!=AttackSource.Skill)
+            {
+                if(applyPaint) foreach(var spot in paintSpots)
+                {
+                    ColorEffect(spot,paintMaterial);
+                    spot.localScale=new Vector3(.55f+.95f*density,.55f+.95f*density,1);
+                    spot.localRotation=Quaternion.identity;
+                }
+                yield break;
+            }
             float fullness=(float)(result.Reaction?.Fullness ?? Math.Min(1,result.IncomingPercent/100));
             Color startingColor=result.Reaction!=null ? Palette.PigmentColor(result.Reaction.BaseColor) : color;
             if(result.Recipe!=null && !wetPaintMaterial)
@@ -885,13 +925,9 @@ namespace ProjectDW.Presentation
             if(wetPaintMaterial && result.Recipe!=null) wetPaintMaterial.SetColor("_BaseColor",startingColor);
             if(applyPaint) foreach (var spot in paintSpots) { ColorEffect(spot, result.Recipe!=null ? wetPaintMaterial : paintMaterial); spot.localScale=Vector3.one*.25f; }
             foreach (var drop in droplets) ColorEffect(drop, paintMaterial);
-            var brush = attacker >= 0 ? brushes[attacker] : null;
-            var brushTip = brush ? brush.TransformPoint(new Vector3(.45f, 1.1f, 0)) : world.TransformPoint(enemyHome + Vector3.left * 2);
             var landing = enemy.TransformPoint(PaintCenter);
-            DrawArc(brushTip, landing, freshColor, .7f, result.Recipe != null ? .16f+.14f*fullness : result.Strength==PaintStrength.Strong ? .20f : .11f);
             yield return Animate(result.Recipe != null ? .43f : .32f, t =>
             {
-                if (brush) brush.localRotation = Quaternion.Euler(0, 0, -45 - 19 * Mathf.SmoothStep(0, 1, t));
                 enemy.localPosition = enemyHome + Vector3.right * (.33f * Mathf.Sin(t * Mathf.PI));
                 if(result.Recipe!=null) wetPaintMaterial.SetColor("_BaseColor",Color.Lerp(startingColor,color,Mathf.Clamp01(t*3)));
                 // A wet dab spreads across the silhouette, then settles into the new pigment.
@@ -971,20 +1007,8 @@ namespace ProjectDW.Presentation
                     ClearStroke(); foreach(var drop in droplets) drop.gameObject.SetActive(false);
                 }
             }
-            if (attacker >= 0 && heroes[attacker] && brush)
-            {
-                var hero = heroes[attacker];
-                var start = hero.localPosition;
-                var startRotation = brush.localRotation;
-                yield return Animate(.29f, t =>
-                {
-                    hero.localPosition = Vector3.Lerp(start, homes[attacker], Mathf.SmoothStep(0, 1, t));
-                    brush.localRotation = Quaternion.Slerp(startRotation, Quaternion.identity, t);
-                });
-            }
             enemy.localPosition = enemyHome;
             enemy.localScale = Vector3.one;
-            attacker = -1;
         }
 
         public IEnumerator PlayEnemyAction(EnemyIntent intent, TurnResult result, Func<double> elapsedTime,
@@ -1082,7 +1106,8 @@ namespace ProjectDW.Presentation
             }
             var counter=onImpact();
             double percent=encounter!=null && counter.TargetIndex<encounter.Enemies.Count ? encounter.Enemies[counter.TargetIndex].PaintPercent : 0;
-            yield return FinishPlayerSwing(counter, true, percent);
+            yield return FinishPlayerSwing(counter);
+            yield return PlayPlayerEffect(counter, true, percent);
         }
 
         public void ClearPaint()

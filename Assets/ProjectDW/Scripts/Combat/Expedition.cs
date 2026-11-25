@@ -32,13 +32,38 @@ namespace ProjectDW.Combat
         public static string PainterName(Pigment color) => PainterRoster.Get(PainterRoster.DefaultId(color)).Name;
     }
 
+    public readonly struct PaintLayer
+    {
+        public Pigment Color { get; }
+        public double Percent { get; }
+        public PaintLayer(Pigment color,double percent) { Color=color; Percent=percent; }
+    }
+
     public sealed class EnemyState
     {
         public string Name { get; }
         public int MaxHealth { get; }
         public int Health { get; internal set; }
-        public Pigment? Paint { get; internal set; }
-        public double PaintPercent { get; internal set; }
+        readonly List<PaintLayer> paintLayers = new List<PaintLayer>();
+        public IReadOnlyList<PaintLayer> PaintLayers => paintLayers.AsReadOnly();
+        public Pigment? Paint
+        {
+            get => paintLayers.Count>0 ? paintLayers[paintLayers.Count-1].Color : (Pigment?)null;
+            internal set { double total=PaintPercent; paintLayers.Clear(); if(value.HasValue) paintLayers.Add(new PaintLayer(value.Value,total)); }
+        }
+        public double PaintPercent
+        {
+            get { double total=0; foreach(var layer in paintLayers) total+=layer.Percent; return total; }
+            internal set { var color=Paint; paintLayers.Clear(); if(color.HasValue && value>0) paintLayers.Add(new PaintLayer(color.Value,value)); }
+        }
+        internal void SetPaintLayers(IEnumerable<PaintLayer> layers) { paintLayers.Clear(); paintLayers.AddRange(layers); }
+        internal void AddPaint(Pigment color,double percent)
+        {
+            if(percent<=0) return;
+            int last=paintLayers.Count-1;
+            if(last>=0 && paintLayers[last].Color==color) paintLayers[last]=new PaintLayer(color,paintLayers[last].Percent+percent);
+            else paintLayers.Add(new PaintLayer(color,percent));
+        }
         public int Burn { get; internal set; }
         public int BurnTurns { get; internal set; }
         public int ExposureBonus { get; internal set; }
