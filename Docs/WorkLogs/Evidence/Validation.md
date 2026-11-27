@@ -26,10 +26,10 @@ git diff --check -- AGENTS.md Docs/WorkLogs
 
 ~~~json
 {
-  "checkedAtKst": "2026-11-27 10:23:35 +09:00",
+  "checkedAtKst": "2026-11-27 10:25:48 +09:00",
   "markdownFiles": 15,
   "stageAndCurrentLogs": 6,
-  "localLinkTargets": 87,
+  "localLinkTargets": 88,
   "brokenLinksOrOtherFailures": 0,
   "evidenceFiles": 28,
   "evidenceBytes": 3180706,
