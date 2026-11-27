@@ -1,0 +1,160 @@
+# 현재 구조와 재현·검증 파이프라인
+
+기준: 0c45210 / 확인일 2026-11-27 / Windows x64, Asia/Seoul.
+이 문서는 코드 확인을 정리한다. 아래 명령의 존재나 예시는 이번에 실행·통과했다는 뜻이 아니다.
+과거 구조와 의도 변경은 [색인](README.md)의 날짜별 기록으로 추적한다.
+
+## 구성 요소와 책임
+
+| 파일 | 책임·호출 관계 |
+|---|---|
+| [CombatModel](../../Assets/ProjectDW/Scripts/Combat/CombatModel.cs) | 순수 C# 전투 규칙·phase·선택·행동·판정·피해·농도·연쇄·원정. Unity/네트워크 비의존 |
+| [Expedition](../../Assets/ProjectDW/Scripts/Combat/Expedition.cs) | 맵·적/아군 상태·순서 있는 PaintLayer |
+| [PainterRoster](../../Assets/ProjectDW/Scripts/Combat/PainterRoster.cs) | 18캐릭터·색·역할·패시브·스킬·PartySize=4 |
+| [CombatController](../../Assets/ProjectDW/Scripts/Combat/CombatController.cs) | 입력과 시간, Model 호출, 결과·연출·HUD, pause·재시도·복귀 |
+| [BattleStage](../../Assets/ProjectDW/Scripts/Presentation/BattleStage.cs) | 무대·카메라·개체·물감/반응·지원 연출, SyncEnemies |
+| [BattleHud](../../Assets/ProjectDW/Scripts/UI/BattleHud.cs) | uGUI·TMP, 버튼과 월드 좌표 투영, HP·물감·충전·결과 숫자 |
+| [TargetArrow](../../Assets/ProjectDW/Scripts/UI/TargetArrow.cs) | 폰트와 분리된 아래 화살표 도형 |
+| [FormationScreen](../../Assets/ProjectDW/Scripts/UI/FormationScreen.cs) | 맵·4슬롯 편성/교체/자리 교환, 씬 전달 |
+| [PrototypeBuilder](../../Assets/ProjectDW/Editor/PrototypeBuilder.cs) | 씬/카메라/EventSystem·폰트·재질 준비, Windows 개발 빌드 |
+| [CombatModelTests](../../Assets/ProjectDW/Editor/CombatModelTests.cs) | RunAll 규칙 시뮬레이션·PlayThrough 실제 맵 진행 검사 |
+
+선택 ID는 FormationScreen의 메모리 상태에서 CombatController.Start가 읽는다.
+전투 상태는 메모리에 있으며 진행 디스크 세이브·게임 서버·백엔드·멀티플레이 경로는 관련 코드에서 확인하지 못했다.
+프로젝트에 AI/분석 패키지가 있다는 사실을 게임 서버 구현으로 해석하지 않는다.
+
+## 입력부터 출력까지
+
+~~~mermaid
+flowchart TD
+  F[FormationScreen: 맵과 4인 편성] --> S[LoadSceneAsync]
+  S --> C[CombatController.Start]
+  C --> M[Model.SetParty / SetMap / StartBattle]
+  I[클릭·키보드·게임패드] --> T[Choose / BeginTiming / 판정]
+  M --> T
+  T --> R[TryResolve: HP·물감·연쇄 결과 계산]
+  R --> A{일반 누적 타격?}
+  A -->|예| H[물감·피해 숫자 즉시]
+  A -->|아니오| W[FinishPlayerSwing: 1회 타격·복귀]
+  H --> W
+  W --> E[PlayPlayerEffect: 실제 Steps만 순차 재생]
+  E --> X[CompletePlayerAction / SyncEnemies]
+  X --> N[다음 아군·적 행동·RoundCleared·Won/Lost]
+  N --> I
+~~~
+
+### 모델·색·사망
+
+- TryResolve가 상태/피해를 먼저 계산한다. 화면 효과 시점에 모델을 단계별로 다시 계산하지 않는다.
+- FillPaint는 새 색을 뒤에 더하고 100% 미만이면 반응을 만들지 않는다.
+- 100%를 사용한 레이어와 초과분을 나누고, 단색 포화 또는 인접 색 쌍의 반응을 순서대로 만든다.
+- ResolveHit가 첫 단계에만 기본 공격·농도를 포함하고 사망 시 다음 단계 계산을 중단한다.
+- 지정 번짐의 2차 반응도 사망 뒤 중단한다. 2차 번짐은 재귀 확산을 제한한다.
+- PreviewReactions는 복제 상태에서 농도를 계산한다. 적의 HP를 고려한 실제 최종 실행 수와 예고 수가 다를 수 있다.
+- 반응 없음의 일반 타격도 기본 피해가 있다. BaseDamage=6, Good +3, Perfect +6이며 방어·약점·스킬은 별도 분기다.
+
+### 연출·표시·입력 잠금
+
+FinishPlayerSwing: 물감 궤적·접촉 약 0.16초 → 약 0.29초 복귀 → 붓 중립·attacker=-1.
+이 시간은 코드 설정값이며 실제 측정 시간·성능 성과가 아니다.
+반응 연출은 복귀 뒤 PlayPlayerEffect로 실행하며 취소된 단계는 결과에 없으므로 재생되지 않는다.
+일반 누적의 물감/피해 숫자는 FinishPlayerSwing 전에 표시한다. 수동 스킬은 별도 연출을 유지한다.
+동일 공격의 숫자를 복귀 뒤 다시 보여주지 않는다.
+치명 결과도 무대에서 마지막 효과까지 재생하고 CompletePlayerAction 후 SyncEnemies가 적을 숨긴다.
+진행 중 선택은 Model.Phase로 제한하고 타이밍 중 click surface가 입력을 전달한다.
+SetPaused는 타이밍 시계와 무대의 Animate 진행을 멈춘다.
+화살표는 EnemyStackPosition의 화면 투영을 따라가며 raycastTarget=false라 클릭을 가로막지 않는다.
+
+## 씬·에셋·빌드
+
+| 대상 | 파일/경로 |
+|---|---|
+| 편성 | [PastelFormation](../../Assets/ProjectDW/Scenes/PastelFormation.unity) |
+| 숲 | [PastelPrototype](../../Assets/ProjectDW/Scenes/PastelPrototype.unity) |
+| 설원 | [PastelSnowfield](../../Assets/ProjectDW/Scenes/PastelSnowfield.unity) |
+| 마을 | [PastelVillage](../../Assets/ProjectDW/Scenes/PastelVillage.unity) |
+| 한국어 | Assets/ProjectDW/Fonts/NanumGothic SDF.asset·NanumGothic-Regular.ttf·OFL.txt |
+| 무대/UI | Assets/ProjectDW/Art/Paper.mat·UI Paper.asset·Forest Volume.asset |
+
+PrototypeBuilder.Create/Complete/EnsureExpeditionScenes는 씬·에셋을 수정/저장할 수 있다. 읽기 전용 검사가 아니다.
+현재 씬의 미저장 변경을 보존하고 Play 종료 상태에서만 빌더를 실행한다.
+BuildWindows는 편성+3전투 씬을 StandaloneWindows64·Development로 Builds/Windows/ProjectDW.exe에 출력한다.
+기존 Builds 산출물 존재만으로 최신 커밋 빌드라고 단정하지 않는다.
+
+버전: [ProjectVersion](../../ProjectSettings/ProjectVersion.txt) Unity 6000.6.10f1.
+[manifest](../../Packages/manifest.json): URP 17.6.0, uGUI 2.6.0, Input System 1.20.1, Cinemachine 6.6.0, Pipeline 1.0.1.
+Canvas는 ScreenSpaceOverlay, 기준 1600×900·ScaleWithScreenSize, TMP 사용.
+Input Handling=Input System, EventSystem은 InputSystemUIInputModule로 생성한다.
+
+## 현재 재현 명령
+
+전제: 같은 버전의 Unity Editor에서 이 프로젝트를 열고 Pipeline이 ready여야 한다.
+먼저 상태를 읽는다. 사용자가 이미 플레이 중이면 그 세션을 임의 재시작/중단하지 않는다.
+아래 예시는 프로젝트 루트에서 실행한다. CLI 지원 명령은 버전별 --help로 확인한다.
+
+~~~powershell
+unity status --format json
+unity command editor status --project-path .
+unity command console status --project-path .
+unity command script recompile --project-path .
+unity status --until-ready --project-path . --format json
+unity command script eval 'return ProjectDW.Editor.CombatModelTests.RunAll();' --project-path .
+~~~
+
+직접 검증을 시작하는 stopped 세션일 때만 다음을 수행한다. 모든 override는 종료 후 원래 값으로 복구한다.
+
+~~~powershell
+unity command editor set_auto_tick --project-path .
+unity command editor.playmode set_run_in_background --project-path .
+unity command editor.playmode start --project-path .
+unity status --until-ready --project-path . --format json
+unity command job wait --project-path . -- --condition '{"member":"UnityEngine.Time.frameCount","op":"changed"}' --timeout 10
+unity command script eval 'UnityEngine.Object.FindAnyObjectByType<ProjectDW.UI.FormationScreen>().EnterBattle();' --project-path .
+unity command script eval --project-path . -- --file Docs/WorkLogs/Evidence/Retrospective/VerifyPresentation.cs --timeout 25
+unity command script eval --project-path . -- --file Docs/WorkLogs/Evidence/Retrospective/VerifyLethalPresentation.cs --timeout 25
+unity command capture game_view --project-path . -- --source screen --output-path Temp/UIReview/recheck.png
+unity command console status --project-path .
+unity command editor.playmode stop --project-path .
+unity command editor.playmode set_run_in_background --project-path . -- --enabled false
+unity command editor set_auto_tick --project-path . -- --enabled false
+~~~
+
+EnterBattle는 편성 씬에 해당 객체가 있을 때만 가능하다. 스크립트도 Choose·파티·생존 적·선택 상태를 사전 확인해야 한다.
+검사 스크립트는 런타임 HP/물감을 바꾼다. 순서만 복사하면 모든 실행 조건이 자동 만족되는 것은 아니다.
+전체 맵 검사는 CombatModelTests.PlayThrough(), Windows 빌드는 PrototypeBuilder.BuildWindows()이다. 실시간 검증·긴 작업 전에 상태와 명령 지원을 확인한다.
+검사 코드 존재와 이번 기록 작성 중 실제 실행을 구분한다.
+
+### 에디터 없는 C# 컴파일 대체
+
+11/25 마지막 피드백 수정에서 사용한 명령:
+
+~~~powershell
+dotnet build Assembly-CSharp.csproj --no-restore --verbosity quiet -p:BuildProjectReferences=false -p:OutputPath=.tmp/HitFeedbackBuild/ -p:IntermediateOutputPath=.tmp/HitFeedbackObj/
+~~~
+
+당시 0오류·12경고. .NET Framework 4.7.1/4.7.2·참조 충돌 경고가 포함되었다.
+Unity가 생성한 csproj·로컬 참조와 dotnet SDK가 필요하다. Player 빌드·런타임·에디터 테스트의 대체 증거는 아니다.
+출력을 보존할 때는 문서 폴더의 승인된 로그 경로로 리디렉션하고 민감정보를 검토한다.
+
+## 실패·취소·복구·저장 경계
+
+- 모델은 phase·선택·생존·유효 ID를 검사하며 부적합 요청은 false로 거부한다.
+- 재시도는 체력·충전·물감과 원정 상태를 재설정한다. 라운드 진행 시 생존 아군은 코드상 최대 8 회복.
+- 씬 로드 실패 시 선택 전달 상태를 되돌리는 편성 경로가 있다. 디스크 트랜잭션은 아니다.
+- 복귀/효과 중 pause는 Animate 시간을 정지한다.
+- 게임 데이터 영속 저장·서버 배포는 구현 확인 범위 밖이다.
+- Git 소스와 .meta를 함께 보존한다. 빌드/Temp/Logs는 .gitignore 대상이다.
+
+## 남은 로컬 변경과 한계
+
+11/27 확인 시 다음은 0c45210에 포함되지 않은 상태다.
+
+- 삭제: Assets/Editor.meta·Assets/Editor/HubForceResolve.cs·해당 meta.
+- 수정: Assets/Settings/PC_RPAsset.asset·UniversalRenderPipelineGlobalSettings.asset.
+- 수정: ProjectSettings/EditorBuildSettings.asset·GraphicsSettings.asset·ProjectSettings.asset·URPProjectSettings.asset·UnityConnectSettings.asset.
+- 미추적: ProjectSettings/Packages/com.unity.ai.assistant/Settings.json.
+
+일부는 패키지·Unity 설정 갱신으로 보이지만 개별 변경 원인·필요성은 전부 확정하지 않았다.
+HubForceResolve는 자체 삭제 코드가 있으나 실제 삭제 원인 단정은 보류한다.
+개인/서비스 설정 내용은 기록에 복사하지 않았다.
+누적 패시브/수동 스킬의 100% 전 효과, HUD 예외와 최종 런타임 검증 공백은 [최신 기록](2026-11-25_연쇄-화살표-편성과-피해-피드백.md)·[관찰](Evidence/Observations.md)을 따른다.
