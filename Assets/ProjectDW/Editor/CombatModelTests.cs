@@ -29,7 +29,7 @@ namespace ProjectDW.Editor
             { Set(m.Enemies[index],"Paint",(Pigment?)color); Set(m.Enemies[index],"PaintPercent",percent); Set(m.Enemies[index],"Health",190); }
             TurnResult Hit(CombatModel m,int slot,TimingGrade grade=TimingGrade.Good,AttackSource source=AttackSource.Timed)
             {
-                Check(m.SelectPainter(slot) && m.BeginTiming(),"select individual party slot");
+                Check(m.SelectPainter(slot) && m.BeginTiming(source==AttackSource.Skill),"select individual party slot");
                 Check(m.TryResolve(grade,out var result,source),"resolve one impact");
                 Check(!m.TryResolve(grade,out _),"impact cannot resolve twice"); return result;
             }
@@ -51,7 +51,7 @@ namespace ProjectDW.Editor
             var skill=Fresh(2,3,7,11); skill.SelectPainter(0); skill.BeginTiming();
             Check(!skill.TryResolve(TimingGrade.Perfect,out _,AttackSource.Skill) && skill.Target.PaintPercent==0,"uncharged skill rejected without changing paint");
             Set(skill.Painters[0],"Charge",100);
-            Check(skill.TryResolve(TimingGrade.Perfect,out var skillHit,AttackSource.Skill) && skill.Painters[0].Charge==0 && skillHit.IncomingPercent==45 && skillHit.Splashes.Count==0,"single-target charged skill consumes one hundred without spreading");
+            Check(skill.TryResolve(TimingGrade.Perfect,out var skillHit,AttackSource.Skill) && skill.Painters[0].Charge==100-skill.Painters[0].Definition.SkillCost && skillHit.IncomingPercent==45 && skillHit.Splashes.Count==0,"single-target charged skill pays its fixed cost without spreading");
             foreach(var recipe in CombatModel.Recipes)
             {
                 var half=CombatModel.EvaluateReaction(recipe.First,50,recipe.Second,50);
@@ -114,7 +114,7 @@ namespace ProjectDW.Editor
             var luna=Fresh(2,3,7,10); Paint(luna,0,Pigment.Yellow,70); Hit(luna,3);
             Check(luna.Painters[3].Charge==45,"Luna earns fifteen extra charge from mixing");
             var monet=Fresh(2,3,7,11); Set(monet.Painters[3],"Charge",100); Hit(monet,3,TimingGrade.Good,AttackSource.Skill);
-            Check(monet.Painters[3].Charge==25,"Monet keeps twenty-five charge after casting");
+            Check(monet.Painters[3].Charge==100-monet.Painters[3].Definition.SkillCost+25,"Monet pays the skill cost and recovers twenty-five charge");
             var pureModel=Fresh(2,3,7,11); Paint(pureModel,0,Pigment.Red,90); var saturation=Hit(pureModel,0,TimingGrade.Miss,AttackSource.Normal);
             Check(saturation.Reaction.IsPure && saturation.Splashes.Count==1 && pureModel.Target.Paint==null && pureModel.Enemies[1].Paint==Pigment.Red && pureModel.Enemies[1].PaintPercent==15,"one-hundred-percent burst consumes target paint and spreads a new dab");
             Check(pureModel.Painters[0].Charge==40,"saturation rewards additional charge");
@@ -184,6 +184,19 @@ namespace ProjectDW.Editor
             Check(!middleKill.Target.Alive && middleLast.Steps.Count==2 && middleLast.Steps[1].Reaction!=null && middleLast.Steps.All(s=>s.Recipe!=CombatModel.FindRecipe(Pigment.Yellow,Pigment.White)),"lethal middle reaction plays and the remaining pair is canceled");
             bool rejected=false; try { CombatModel.EvaluateReaction(Pigment.Red,double.NaN,Pigment.Blue,10); } catch(ArgumentOutOfRangeException) { rejected=true; }
             Check(rejected && CombatModel.Judge(double.NaN)==TimingGrade.Miss && CombatModel.JudgeDefense(CombatModel.EnemyContactSeconds)==TimingGrade.Perfect,"invalid inputs and defense timing");
+            foreach(int shield in new[]{0,3,50}) foreach(var defense in new[]{TimingGrade.Miss,TimingGrade.Perfect})
+            {
+                var ward=Fresh();
+                for(int i=0;i<4;i++) { ward.SelectPainter(i); ward.Wait(); ward.CompletePlayerAction(); }
+                var recipient=ward.Defender; Set(recipient,"Shield",shield);
+                int hp=recipient.Health,raw=ward.IncomingBeforeShield;
+                Check(raw>0 && ward.CanDefend,"shielded hits retain the defense opportunity");
+                int absorbed=defense==TimingGrade.Miss ? Math.Min(shield,raw) : 0;
+                Check(ward.IncomingDamage==Math.Max(0,raw-shield),"shield preview shows only HP overflow");
+                Check(ward.ApplyEnemyAction(defense),"shielded enemy action resolves");
+                Check(recipient.Shield==shield-absorbed && recipient.Health==hp-(defense==TimingGrade.Miss ? raw-absorbed : 0),"shield consumes only absorbed damage, perfect defense preserves it");
+                Check(!ward.ApplyEnemyAction(defense) && recipient.Shield==shield-absorbed,"shield absorption cannot apply twice");
+            }
             // Drive complete expeditions with every roster, exercising four actions, enemy phases, counters, round cleanup and retries.
             foreach(var roster in new[]{new[]{0,3,6,9},new[]{1,4,7,10},new[]{2,5,8,11},new[]{12,13,14,16},new[]{15,17,0,6}}) foreach(var map in Expeditions.Maps)
             {
@@ -198,6 +211,7 @@ namespace ProjectDW.Editor
                         if(melee && run.ActingEnemy.Alive) { Check(run.ApplyCounter(out var counter) && counter.IncomingPercent==10 && counter.ActorIndex==run.DefenderIndex,"counter keeps weak dose and exact defender identity"); }
                         Check(run.CompleteResolution(),"complete enemy action"); continue;
                     }
+                    if(run.ActionsRemaining==0) { Check(run.EndPlayerTurn(),"end turn without spending the remaining skill resource"); continue; }
                     int slot=Enumerable.Range(0,4).First(i=>run.CanAct(i));
                     var result=Hit(run,slot,TimingGrade.Perfect,run.Painters[slot].SkillReady ? AttackSource.Skill : AttackSource.Timed); Finish(run);
                 }
@@ -241,10 +255,11 @@ namespace ProjectDW.Editor
                         continue;
                     }
                     if(model.Phase!=BattlePhase.Choose) throw new InvalidOperationException("Not ready for painter.");
-                    if(model.Selected.Count==0) c.ChoosePainter(Enumerable.Range(0,4).First(i=>model.CanAct(i)));
+                    if(model.Selected.Count==0) c.ChoosePainter(Enumerable.Range(0,4).First(i=>model.CanSelectPainter(i)));
                     var actor=model.SelectedPainterIndex;
                     int turn=model.Turn;
-                    if(model.SelectedPainter.SkillReady) c.UseSkill(); else c.Proceed();
+                    bool usedSkill=model.SelectedPainter.SkillReady;
+                    if(usedSkill) c.UseSkill(); else c.Proceed();
                     // Pause must freeze the painter's timing window.
                     if(attacks==0)
                     {
@@ -272,7 +287,7 @@ namespace ProjectDW.Editor
                         }
                         await Task.Delay(8);
                     }
-                    if(model.Phase==BattlePhase.Choose && model.Turn==turn && model.CanAct(actor)) throw new InvalidOperationException("Painter acted twice in one turn.");
+                    if(!usedSkill && model.Phase==BattlePhase.Choose && model.Turn==turn && model.CanAct(actor)) throw new InvalidOperationException("Painter acted twice in one turn.");
                 }
                 if(model.Phase!=BattlePhase.Won || !GameObject.Find("End screen")) throw new InvalidOperationException("Boss victory missing.");
                 c.Proceed();

@@ -158,3 +158,52 @@ Unity가 생성한 csproj·로컬 참조와 dotnet SDK가 필요하다. Player �
 HubForceResolve는 자체 삭제 코드가 있으나 실제 삭제 원인 단정은 보류한다.
 개인/서비스 설정 내용은 기록에 복사하지 않았다.
 누적 패시브/수동 스킬의 100% 전 효과, HUD 예외와 최종 런타임 검증 공백은 [최신 기록](2026-11-25_연쇄-화살표-편성과-피해-피드백.md)·[관찰](Evidence/Observations.md)을 따른다.
+
+## 2026-11-30 확장: 수신 시점과 잔상(커밋 전)
+
+위 내용은0c45210 기준의 과거 구조다. 현재 작업의 상세/검증은 [11/30 기록](2026-11-30_체력-피해-잔상과-보간.md)을 따른다.
+
+~~~mermaid
+sequenceDiagram
+    participant C as CombatController
+    participant M as CombatModel
+    participant P as CombatImpactPlayback
+    participant S as BattleStage
+    participant H as BattleHud
+    C->>P: 수신자 HP/상태/물감/지원 캡처
+    C->>M: TryResolve 또는 ApplyCounter(전체 계획·치명 연쇄 자름)
+    C->>P: Defer(도달 전 수신 상태 복구)
+    C->>S: 공격·복귀 또는 주변 대상에 이동
+    S->>H: 대상별 표현용 게이지 채움→100% 유지
+    S->>C: 반응 시작/수신 콜백
+    C->>P: 대상/주변/아군 결과 한 번 적용
+    C->>H: 현재 숫자·밝은 피해 잔상·상태 이름
+    C->>S: 폭발·흡수 형상, 폭발 중 스택 숨김
+    S->>C: 자기 마지막 폭발 종료
+    C->>H: 생존하면 잔여/빈 스택 표시
+~~~
+
+- EnemyEffectState는 물감 레이어를 복사하고 잔불/약화/약점/정지를 보존한다. 각 수신자 도달 전부터 HP나 물감이 미리 바뀌지 않게 한다.
+- HealthDamageTrail은 System.Math 기반의 정확 감쇠다. 현재 값은 즉시 바꾸고 lost interval만 hold0.1초 뒤 smooth0.18초로 수렴한다. HUD 이미지와 월드 mesh가 같은 보간을 사용한다.
+- 색 반응은 wet-paint 선행 분출을 생략하고 대상별100% 약0.26초 유지 뒤 accent/피해를 시작한다. 주변 이동 자체는 도달 전에 재생된다. 이 시간은 설정값이다.
+- 적 공격은 기존 contact→ApplyEnemyAction 경로다. IncomingBeforeShield→실제 흡수량 차감→HP 초과 피해 순서다. Perfect는 둘 다 보존하며 충분한 보호막도 방어 입력을 받는다.
+- 보호막 숫자는 즉시 표시한다. 최대 보호막 규칙이 없으므로 해당 보호막 생애의 관측 최대치를 작은 바의 분모로 사용한다. 보호막 잔상은 같은 감쇠이고0이 되어도 끝날 때까지 남는다.
+- 상태 형상/이름은 무광·작은 크기로 유지·소멸한다. 일시정지는 피해 잔상·100% 예고·상태 모션을 같이 정지한다. 파티/원정 재구성은 과거 장식·예고를 정리한다.
+- 플레이 편성/저장·네트워크·빌드 파이프라인은 이 변경에서 추가하지 않았다. 별도 Windows Player 빌드는 미실행이다.
+
+### 11/30 후속 기준 정정
+
+- 누적 예고는 붓 접촉에서 시작하며 복귀와 함께 진행된다. 주변 대상은 자기 도착 때 시작한다.
+- full 채움과 확인 시간을 분리한다. full HUD 렌더 기회 →0.3초/최소3프레임 유지 →0.12초/최소3프레임 게이지 소모 →반응 순서다. 긴 프레임의 한 번에 건너뛰기를 방지한다.
+- 최종 HUD 재표시 조건은 생존 AND PaintPercent>0이다. 잔여0이면 빈 게이지를 남기지 않는다. 위 빈 게이지 설명은 중간 구현이다.
+- 몸의 각 색 흔적은 해당 색 실제 레이어 합계에 연동한다. 색/대상별 고정 seed로4개 불규칙 얼룩과2개 점을 만들고 농도·범위를 부드럽게 바꾼다. 대상당42mesh/7Material을 재사용하고 원정 교체 때 정리한다.
+
+### 11/30 21:58 후속 확정
+
+Controller.PresentEffects는 한 행동의 previewedTargets/hiddenTargets를 관리한다. Stage의 shouldPreviewStack predicate는 대상별 첫 반응에만 true를 반환한다. 후속 연쇄는 preview/채움 없이 accent를 호출하며 모든 단계/주변/지원이 끝난 뒤 hiddenTargets를 일괄 복구한다. 대상별 FinishBurst 조기 복구는 제거됐다.
+full 예고는 숫자만 표시하고2프레임 렌더 뒤 첫 효과와 함께 사라진다. 이전 고정 확인/소모 대기는 제거됐다. HUD 잔여는 화살표 없이 실제 PaintLayers 순서의 색 이름+퍼센트를 줄바꿈하며 비연속 같은 색은 합치지 않는다. 전역 동일색 합산은 검토 중 구현했다가 사용자 정정으로 되돌렸다. 모델의 원래 레이어 소모/초과량 계산은 그대로다.
+
+## 2026-11-30 독립 스킬·게이지 비용 후속
+
+[기록/검증](2026-11-30_플레이어-턴-자유-스킬.md). CanAct(일반 행동), CanUseSkill(플레이어 선택 단계·생존·비용50), CanSelectPainter(둘 중 하나)를 분리한다. 스킬은50 차감하되 acted/ActionsRemaining을 바꾸지 않는다. Playback은 지급 전 게이지-50을 복구 기준으로 사용하며 충전/회수 지원은 각 수신 때 적용한다.
+CompletePlayerAction은 일반 행동 또는 비용 충분한 생존 스킬이 남으면 Choose를 유지한다. 일반 행동0의 EndPlayerTurn은 게이지를 보존하고 Enemy로 전환하며, 둘 다 없으면 자동 전환한다. 전멸 판단은 먼저 처리한다. UI는 완료 캐릭터 선택·스킬 비용/현재 자원·종료 버튼을 동일 규칙으로 구동한다.

@@ -112,3 +112,6 @@ InitTestScene*.unity*
 
 # Auto-generated cache in Assets folder
 /[Aa]ssets/[Ss]ceneDependencyCache*
+
+# Local Unity AI assistant preferences and checkpoint configuration
+/ProjectSettings/Packages/com.unity.ai.assistant/Settings.json

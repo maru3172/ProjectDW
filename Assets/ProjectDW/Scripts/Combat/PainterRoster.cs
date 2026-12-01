@@ -13,6 +13,7 @@ namespace ProjectDW.Combat
         public string PassiveName { get; }
         public string PassiveDescription { get; }
         public string SkillName { get; }
+        public int SkillCost => 50;
         public PainterPassive Passive { get; }
         public bool AreaSkill => Passive==PainterPassive.Overflow || Passive==PainterPassive.Undertow;
         public string SkillDescription
@@ -83,10 +84,11 @@ namespace ProjectDW.Combat
     }
     public sealed class SplashImpact
     {
+        public EnemyEffectState? Effects { get; }
         public int TargetIndex { get; }
         public int Damage { get; }
         public MixReaction Reaction { get; }
-        internal SplashImpact(int targetIndex,int damage,MixReaction reaction)
-        { TargetIndex=targetIndex; Damage=damage; Reaction=reaction; }
+        internal SplashImpact(int targetIndex,int damage,MixReaction reaction,EnemyEffectState? effects=null)
+        { Effects=effects; TargetIndex=targetIndex; Damage=damage; Reaction=reaction; }
     }
 }

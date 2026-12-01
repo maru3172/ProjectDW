@@ -1,0 +1,1 @@
+PASS: 587 independent skill assertions; 18 painters before/after normal actions, fifty cost with charge effects, repeated use, insufficient/dead/enemy rejection, last-action opportunity, end turn and lethal completion.

@@ -39,6 +39,20 @@ namespace ProjectDW.Combat
         public PaintLayer(Pigment color,double percent) { Color=color; Percent=percent; }
     }
 
+    public readonly struct EnemyEffectState
+    {
+        public IReadOnlyList<PaintLayer> PaintLayers { get; }
+        public int Burn { get; }
+        public int BurnTurns { get; }
+        public int ExposureBonus { get; }
+        public int DamageReduction { get; }
+        public bool Stopped { get; }
+        internal EnemyEffectState(EnemyState enemy)
+        { PaintLayers=new List<PaintLayer>(enemy.PaintLayers).AsReadOnly(); Burn=enemy.Burn; BurnTurns=enemy.BurnTurns; ExposureBonus=enemy.ExposureBonus; DamageReduction=enemy.DamageReduction; Stopped=enemy.Stopped; }
+        internal void ApplyTo(EnemyState enemy)
+        { if(PaintLayers!=null) enemy.SetPaintLayers(PaintLayers); enemy.Burn=Burn; enemy.BurnTurns=BurnTurns; enemy.ExposureBonus=ExposureBonus; enemy.DamageReduction=DamageReduction; enemy.Stopped=Stopped; }
+    }
+
     public sealed class EnemyState
     {
         public string Name { get; }
@@ -83,7 +97,7 @@ namespace ProjectDW.Combat
         public Pigment Color => Definition.Color;
         public string Name => Definition.Name;
         public int Charge { get; internal set; }
-        public bool SkillReady => Charge >= 100;
+        public bool SkillReady => Alive && Charge >= Definition.SkillCost;
         internal void GainCharge(int amount) { Charge=Math.Min(100,Charge+amount); }
         public int Health { get; internal set; } = MaxHealth;
         public int Shield { get; internal set; }

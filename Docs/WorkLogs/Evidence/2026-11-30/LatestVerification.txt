@@ -1,0 +1,3 @@
+result: PASS: incoming damage applies at enemy contact and starts ally trail; parried saturation counter applies at its own recipient effect
+received: 1
+counters: 1

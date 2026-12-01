@@ -1,0 +1,1 @@
+PASS: 1818 impact delivery assertions across 68 scenarios; no early HP/support, independent recipients, idempotent contacts, exact final rules, lethal chains.

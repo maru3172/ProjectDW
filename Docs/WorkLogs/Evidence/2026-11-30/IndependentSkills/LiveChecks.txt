@@ -1,0 +1,2 @@
+result: PASS: live button/selection, fifty-cost gauge, independent normal actions, acted actor skills, last-action skill/end turn, insufficient/dead guards
+cases: ["unused actor: skill100->50->0, normal actions4->4->4, then ordinary attack consumes one","acted actor: card selectable for two skills; attack/wait disabled; normal actions stay3","all ordinary actions spent: explicit end turn preserves50 and starts enemies","all ordinary actions spent: final50-cost skill works and then starts enemies","49-cost rejection and dead-actor rejection preserve Choose without an action"]

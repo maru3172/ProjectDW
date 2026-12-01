@@ -62,6 +62,7 @@ namespace ProjectDW.Combat
 
     public readonly struct TurnResult
     {
+        public EnemyEffectState? TargetEffects { get; }
         public IReadOnlyList<TurnResult> Steps { get; }
         public int ActorIndex { get; }
         public int ChargeGained { get; }
@@ -88,8 +89,8 @@ namespace ProjectDW.Combat
         public TurnResult(MixRecipe recipe, TimingGrade grade, int outgoing, int incoming,
             int healed, bool stopped, bool brokeGuard, Pigment actor = Pigment.Red, int targetIndex = 0, double consumedPercent = 0,
             AttackSource source = AttackSource.Normal, PaintStrength strength = PaintStrength.Weak,
-            MixReaction reaction = null, double incomingPercent = 0, int shielded = -1, int damageReduced = 0, int exposureGranted = 0, int actorIndex = -1, int chargeGained = 0, string passiveTriggered = "", IReadOnlyList<SplashImpact> splashes = null, IReadOnlyList<AllyImpact> allies = null, IReadOnlyList<TurnResult> steps = null)
-        { Steps=steps ?? Array.Empty<TurnResult>(); ActorIndex=actorIndex; ChargeGained=chargeGained; PassiveTriggered=passiveTriggered; Splashes=splashes ?? Array.Empty<SplashImpact>(); Allies=allies ?? Array.Empty<AllyImpact>(); Recipe = recipe; Grade = grade; Outgoing = outgoing; Incoming = incoming;
+            MixReaction reaction = null, double incomingPercent = 0, int shielded = -1, int damageReduced = 0, int exposureGranted = 0, int actorIndex = -1, int chargeGained = 0, string passiveTriggered = "", IReadOnlyList<SplashImpact> splashes = null, IReadOnlyList<AllyImpact> allies = null, IReadOnlyList<TurnResult> steps = null,EnemyEffectState? targetEffects=null)
+        { TargetEffects=targetEffects; Steps=steps ?? Array.Empty<TurnResult>(); ActorIndex=actorIndex; ChargeGained=chargeGained; PassiveTriggered=passiveTriggered; Splashes=splashes ?? Array.Empty<SplashImpact>(); Allies=allies ?? Array.Empty<AllyImpact>(); Recipe = recipe; Grade = grade; Outgoing = outgoing; Incoming = incoming;
             Healed = healed; Stopped = stopped; BrokeGuard = brokeGuard; Actor = actor; TargetIndex = targetIndex; ConsumedPercent = consumedPercent;
             Source=source; Strength=strength; Reaction=reaction; IncomingPercent=incomingPercent;
             Shielded=shielded>=0 ? shielded : recipe?.Shield ?? 0; DamageReduced=damageReduced; ExposureGranted=exposureGranted; }
@@ -281,15 +282,18 @@ namespace ProjectDW.Combat
         { foreach (var recipe in Recipes) if (recipe.Matches(a,b)) return recipe; return null; }
         public bool HasColor(Pigment color) => palette.Contains(color);
         public bool CanUse(MixRecipe recipe) => recipe != null && HasColor(recipe.First) && HasColor(recipe.Second);
-        public int IncomingDamage => ActingEnemy == null || !ActingEnemy.Alive || ActingEnemy.Stopped ? 0 : Math.Max(0, Intent.Damage - ActingEnemy.DamageReduction - (Defender?.Shield ?? 0));
-        public bool CanDefend => Phase == BattlePhase.Enemy && !enemyActionApplied && IncomingDamage > 0;
+        public int IncomingBeforeShield => ActingEnemy == null || !ActingEnemy.Alive || ActingEnemy.Stopped || Intent.Guard ? 0 : Math.Max(0,Intent.Damage-ActingEnemy.DamageReduction);
+        public int IncomingDamage => Math.Max(0,IncomingBeforeShield-(Defender?.Shield ?? 0));
+        public bool CanDefend => Phase == BattlePhase.Enemy && !enemyActionApplied && IncomingBeforeShield > 0;
         public bool HasActed(Pigment color) => !painters.Exists(p=>p.Color==color && p.Alive && !acted.Contains(p.Definition.Id));
         public bool CanAct(Pigment color) => Phase==BattlePhase.Choose && !HasActed(color);
         public bool HasActed(int index) => index>=0 && index<painters.Count && acted.Contains(painters[index].Definition.Id);
         public bool CanAct(int index) => Phase==BattlePhase.Choose && index>=0 && index<painters.Count && painters[index].Alive && !acted.Contains(painters[index].Definition.Id);
+        public bool CanUseSkill(int index) => Phase==BattlePhase.Choose && index>=0 && index<painters.Count && painters[index].SkillReady;
+        public bool CanSelectPainter(int index) => CanAct(index) || CanUseSkill(index);
         public bool SelectPainter(int index)
         {
-            if(!CanAct(index)) return false;
+            if(!CanSelectPainter(index)) return false;
             SelectedPainterIndex=index; selected.Clear(); selected.Add(painters[index].Color); return true;
         }
         public bool HasPainter(int id) => party.Contains(id);
@@ -332,6 +336,7 @@ namespace ProjectDW.Combat
             if(!Valid(color)) return false;
             if(Phase==BattlePhase.Setup) return TogglePainter(PainterRoster.DefaultId(color));
             for(int i=0;i<painters.Count;i++) if(painters[i].Color==color && CanAct(i)) return SelectPainter(i);
+            for(int i=0;i<painters.Count;i++) if(painters[i].Color==color && CanUseSkill(i)) return SelectPainter(i);
             return false;
         }
         public bool SelectRecipe(MixRecipe recipe)
@@ -349,9 +354,9 @@ namespace ProjectDW.Combat
             if (Phase != BattlePhase.Setup || party.Count != PainterRoster.PartySize) return false;
             ResetHealth(); Phase = BattlePhase.Choose; return true;
         }
-        public bool BeginTiming()
+        public bool BeginTiming(bool skill=false)
         {
-            if (Phase != BattlePhase.Choose || selected.Count != 1 || !Target.Alive || !CanAct(SelectedPainterIndex)) return false;
+            if (Phase != BattlePhase.Choose || selected.Count != 1 || !Target.Alive || !(skill ? CanUseSkill(SelectedPainterIndex) : CanAct(SelectedPainterIndex))) return false;
             Phase = BattlePhase.Timing; return true;
         }
         public bool CancelLastColor()
@@ -375,11 +380,11 @@ namespace ProjectDW.Combat
             if (Phase != BattlePhase.Timing || selected.Count != 1 ||
                 grade < TimingGrade.Miss || grade > TimingGrade.Perfect || source < AttackSource.Normal || source > AttackSource.Skill) return false;
             var painter=SelectedPainter;
-            if(painter==null || !painter.Alive || acted.Contains(painter.Definition.Id) || source==AttackSource.Skill && !painter.SkillReady) return false;
-            if(source==AttackSource.Skill) painter.Charge=0;
+            if(painter==null || !painter.Alive || (source==AttackSource.Skill ? !painter.SkillReady : acted.Contains(painter.Definition.Id))) return false;
+            if(source==AttackSource.Skill) painter.Charge-=painter.Definition.SkillCost;
             if(source==AttackSource.Timed && grade==TimingGrade.Miss) source=AttackSource.Normal;
             result=ResolveHit(TargetIndex,painter,grade,source);
-            acted.Add(painter.Definition.Id);
+            if(source!=AttackSource.Skill) acted.Add(painter.Definition.Id);
             enemyActionApplied = false;
             selected.Clear(); SelectedPainterIndex=-1; Phase = BattlePhase.Resolving; return true;
         }
@@ -581,13 +586,13 @@ namespace ProjectDW.Combat
                         other.DamageReduction=Math.Max(other.DamageReduction,Math.Min(3,otherIntent.Damage)); passiveText=painter.Definition.PassiveName;
                         other.Stopped|=otherIntent.Damage>0 && other.DamageReduction>=otherIntent.Damage;
                     }
-                    if(chains.Count==0 || !other.Alive) splashes.Add(new SplashImpact(i,damage,null));
+                    if(chains.Count==0 || !other.Alive) splashes.Add(new SplashImpact(i,damage,null,new EnemyEffectState(other)));
                     for(int c=0;c<chains.Count;c++)
                     {
                         if(!other.Alive) break;
                         var secondary=ResolveStep(i,painter,grade,source,chains[c],0,false,false);
                         heal+=secondary.Healed; shield+=secondary.Shielded;
-                        splashes.Add(new SplashImpact(i,secondary.Outgoing+(c==0 ? damage : 0),chains[c]));
+                        splashes.Add(new SplashImpact(i,secondary.Outgoing+(c==0 ? damage : 0),chains[c],secondary.TargetEffects));
                     }
                 }
             }
@@ -618,7 +623,7 @@ namespace ProjectDW.Combat
                 if(healing>0 || ward>0 || charge>0) allies.Add(new AllyImpact(i,healing,ward,Math.Max(0,charge)));
             }
             return new TurnResult(reaction?.Recipe,grade,hit,0,heal,stopped,intent.Guard && target.ExposureBonus>=5,painter.Color,index,reaction?.TotalPercent ?? 0,
-                source,strength,reaction,incoming,shield,reduced,target.ExposureBonus,actorIndex,painter.Charge-chargeBefore,passiveText,splashes.AsReadOnly(),allies.AsReadOnly());
+                source,strength,reaction,incoming,shield,reduced,target.ExposureBonus,actorIndex,painter.Charge-chargeBefore,passiveText,splashes.AsReadOnly(),allies.AsReadOnly(),targetEffects:new EnemyEffectState(target));
         }
         void ApplyPigmentTraits(EnemyState target,PainterState painter,MixReaction reaction,int damage,ref int healing,ref int shield,bool canControl)
         {
@@ -642,7 +647,7 @@ namespace ProjectDW.Combat
         {
             if (Phase != BattlePhase.Resolving) return false;
             if (!enemies.Exists(e => e.Alive)) Phase = IsBossRound ? BattlePhase.Won : BattlePhase.RoundCleared;
-            else if (ActionsRemaining > 0)
+            else if (ActionsRemaining > 0 || painters.Exists(p=>p.SkillReady))
             {
                 Phase = BattlePhase.Choose;
                 if (!Target.Alive) TargetIndex = enemies.FindIndex(e => e.Alive);
@@ -655,7 +660,13 @@ namespace ProjectDW.Combat
             if (Phase != BattlePhase.Enemy || enemyActionApplied || defense < TimingGrade.Miss || defense > TimingGrade.Perfect)
                 return false;
             bool parried = CanDefend && defense != TimingGrade.Miss;
-            if (!parried) Defender.Health = Math.Max(0, Defender.Health - IncomingDamage);
+            if (!parried)
+            {
+                int damage=IncomingBeforeShield;
+                int absorbed=Math.Min(Defender.Shield,damage);
+                Defender.Shield-=absorbed;
+                Defender.Health=Math.Max(0,Defender.Health-(damage-absorbed));
+            }
             counterPending = parried && !Intent.Ranged;
             if(ActingEnemy.BurnTurns>0 && ActingEnemy.Burn>0)
             { ActingEnemy.Health=Math.Max(0,ActingEnemy.Health-ActingEnemy.Burn); ActingEnemy.BurnTurns--; if(ActingEnemy.BurnTurns==0) ActingEnemy.Burn=0; }
@@ -720,11 +731,16 @@ namespace ProjectDW.Combat
         }
         public bool Wait()
         {
-            if(Phase != BattlePhase.Choose || selected.Count != 1 || !CanAct(selected[0])) return false;
+            if(Phase != BattlePhase.Choose || selected.Count != 1 || !CanAct(SelectedPainterIndex)) return false;
             acted.Add(SelectedPainter.Definition.Id); selected.Clear(); SelectedPainterIndex=-1; Phase=BattlePhase.Resolving; return true;
         }
         void BeginEnemyPhase()
         { Phase=BattlePhase.Enemy; enemyCursor=enemies.FindIndex(e=>e.Alive); PickDefender(); enemyActionApplied=false; }
+        public bool EndPlayerTurn()
+        {
+            if(Phase!=BattlePhase.Choose || ActionsRemaining>0) return false;
+            selected.Clear(); SelectedPainterIndex=-1; BeginEnemyPhase(); return true;
+        }
         void PickDefender()
         {
             int start=(Turn+enemyCursor)%painters.Count;

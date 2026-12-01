@@ -1,0 +1,7 @@
+result: PASS: independent 3/7 pigment marks; amount combines repeated colors, expands and darkens smoothly; pause, removal, death and encounter cleanup
+areas: [0.7187936,0.830131531,0.9155642]
+lights: [0.738025844,0.7167118,0.6853017]
+lowArea: 0.7187936
+highArea: 1.10840714
+lowLight: 0.738025844
+highLight: 0.564148545

@@ -1,0 +1,6 @@
+result: PASS: recipient effects deliver actual HP and start health trails at their own contact
+checks: 7
+cases: ["basic contact: main=1, splash=0, healing recipients=0","three sequential effects + healing: main=3, splash=0, healing recipients=12","saturation spread: main=1, splash=1, healing recipients=0"]
+result: PASS: incoming damage applies at enemy contact and starts ally trail; parried saturation counter applies at its own recipient effect
+received: 1
+counters: 1

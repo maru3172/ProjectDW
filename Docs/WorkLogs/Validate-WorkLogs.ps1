@@ -47,7 +47,7 @@ foreach($log in $logs) {
         $failures.Add('Required record topic missing: '+$log.Name)
     }
 }
-if($logs.Count -ne 6) { $failures.Add('Expected 5 historical stages and 1 current work log') }
+if($logs.Count -lt 6) { $failures.Add('Expected at least the 5 historical stages and the initial recording work log') }
 if($evidenceCount -ne 28) { $failures.Add('Expected 28 archived evidence files') }
 $recordFiles=@(Get-Item -LiteralPath (Join-Path $root 'AGENTS.md'),(Join-Path $docsRoot 'LoggingPolicy.md'))
 $canonical='의도한 행동/효과 → 관찰 가능한 목표/수용 기준 → 실제 결과/근거 → 방향/달성 정도 → 남은 격차'

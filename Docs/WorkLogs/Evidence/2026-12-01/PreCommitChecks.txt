@@ -1,0 +1,4 @@
+PASS: 2667 assertions; four independent slots, 18 passives, seven native pigments, 21 ratios, charge/skills, saturation, spread/chains, counters, 15 expeditions and retries.
+PASS: 1818 impact delivery assertions across 68 scenarios; no early HP/support, independent recipients, idempotent contacts, exact final rules, lethal chains.
+PASS: 195 health trail assertions; hold, smooth convergence, retargeting, healing, pause, reset and frame-rate independence.
+PASS: 587 independent skill assertions; 18 painters before/after normal actions, fifty cost with charge effects, repeated use, insufficient/dead/enemy rejection, last-action opportunity, end turn and lethal completion.
