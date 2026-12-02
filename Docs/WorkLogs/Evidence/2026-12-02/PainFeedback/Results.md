@@ -1,6 +1,6 @@
 # 아픈 피격·비율 유지·Perfect!·패시브 검증
 
-기준6db337f0c82dfde1f44832de647cadc4d9fb4f12 이후 작업 폴더. 2026-12-02 Asia/Seoul. Windows Unity6000.6.10f1/URP17.6.0/uGUI2.6.0/Pipeline1.0.1, CLI1.1.0. 실제 게임 화면784×464. [과정·의도·기여](../../../2026-12-02_전투-임팩트와-지역별-공략.md), [증거 해시](Inventory.md), [소스 스냅샷](SourceState.csv).
+구현79e0a66cd410dbcdd51c725a45d0c9a8ee4fafd4·origin/main 반영 확인. 기준6db337f0c82dfde1f44832de647cadc4d9fb4f12 이후 변경. 2026-12-02 Asia/Seoul. Windows Unity6000.6.10f1/URP17.6.0/uGUI2.6.0/Pipeline1.0.1, CLI1.1.0. 실제 게임 화면784×464. [과정·의도·기여](../../../2026-12-02_전투-임팩트와-지역별-공략.md), [증거 해시](Inventory.md), [소스 스냅샷](SourceState.csv).
 
 ## 최신 결과
 
@@ -51,3 +51,5 @@ unity command editor set_auto_tick --project-path . --enabled false
 ~~~
 
 구현/관측 범위는 달성, 실제 사람 행동 유도/모든 캐릭터·해상도/재미·인지/Player는 미검증. 사용자 방향 수정과 취소 요청이 최종 구현 기준이며 AI는 구현/자동 재생·이미지 관찰/실패 조사/기록을 담당했다.
+
+게시 증거: [Push-Code](Push-Code.txt), LFS32객체2.9MB/원격 main=79e0a66 일치. 후속 문서 갱신은 기능 코드와 분리한 커밋으로 게시한다.

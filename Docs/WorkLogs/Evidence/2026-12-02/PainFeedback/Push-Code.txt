@@ -1,0 +1,3 @@
+Uploading LFS objects: 100% (32/32), 2.9 MB | 561 KB/s, done.
+To https://github.com/maru3172/ProjectDW.git
+   6db337f..79e0a66  main -> main
