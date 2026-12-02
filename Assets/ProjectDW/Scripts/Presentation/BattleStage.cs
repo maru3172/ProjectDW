@@ -750,7 +750,7 @@ namespace ProjectDW.Presentation
             if(index>=0)lastHitColors[index]=color;
             var profile=result.Reaction!=null ? new ReactionFeedbackProfile(result.Reaction) : default;
             float multiplier=(result.Critical ? 1.22f : 1)*(lethal ? 1.16f : 1)*(overrideKind!=null ? .62f : 1);
-            float power=Mathf.Min(2.35f,(result.Reaction!=null ? profile.Scale : 1.25f)*multiplier);
+            float power=Mathf.Min(2.1f,(result.Reaction!=null ? profile.Scale : 1.25f)*multiplier);
             var shape=ReactionShape(kind);
             if(overrideKind==null && result.Recipe!=null)
             {
@@ -1331,6 +1331,38 @@ namespace ProjectDW.Presentation
             attacker = -1;
         }
 
+        void ShowSplashCoats(TurnResult result,Vector3 landing,Color paint,Action<int> onSplashImpact)
+        {
+            float amount=result.Reaction!=null ? (float)result.Reaction.Fullness : Mathf.Clamp01((float)result.IncomingPercent/100);
+            var tint=result.Reaction!=null ? new ReactionFeedbackProfile(result.Reaction).Tint(paint) : paint;
+            float coatPower=(.38f+.22f*amount)*(result.Critical ? 1.1f : 1);
+            feedback?.Emit(ImpactShape.Spread,landing+Vector3.back*.55f,tint,.45f+.3f*amount);
+            ClearStroke();foreach(var drop in droplets)drop.gameObject.SetActive(false);
+            var coated=new HashSet<int>();
+            for(int index=0;index<result.Splashes.Count;index++)
+            {
+                var splash=result.Splashes[index];
+                if(splash.TargetIndex<0 || splash.TargetIndex>=enemyRoots.Count || !coated.Add(splash.TargetIndex))continue;
+                var target=enemyRoots[splash.TargetIndex];
+                if(splash.Reaction==null)onSplashImpact?.Invoke(index);
+                feedback?.Kick(EnemyArt(target),.55f+.3f*amount,1);
+                lastHitColors[splash.TargetIndex]=tint;
+                feedback?.Emit(ImpactShape.Coat,target.TransformPoint(PaintCenter)+Vector3.back*.55f,tint,coatPower);
+            }
+        }
+        IEnumerator PlaySplashReactions(TurnResult result,Action<int> onSplashImpact,Func<int,bool> shouldPreviewStack)
+        {
+            for(int index=0;index<result.Splashes.Count;index++)
+            {
+                var splash=result.Splashes[index];
+                if(splash.Reaction==null || splash.TargetIndex<0 || splash.TargetIndex>=enemyRoots.Count)continue;
+                var secondary=enemyRoots[splash.TargetIndex];
+                if(shouldPreviewStack?.Invoke(splash.TargetIndex) ?? true)yield return ShowFullStackBeforeBurst(splash.TargetIndex,splash.Reaction);
+                var burst=new TurnResult(splash.Reaction.Recipe,result.Grade,splash.Damage,0,0,false,false,result.Actor,splash.TargetIndex,
+                    splash.Reaction.TotalPercent,source:result.Source,reaction:splash.Reaction);
+                yield return PlayReactionAccent(burst,secondary.TransformPoint(PaintCenter),null,()=>onSplashImpact?.Invoke(index),secondary);
+            }
+        }
         public IEnumerator PlayPlayerEffect(TurnResult result, bool applyPaint = true, double paintPercent = 0,
             Action onTargetImpact=null,Action<int> onSplashImpact=null,Action<int> onAllyImpact=null,Func<int,bool> shouldPreviewStack=null)
         {
@@ -1393,8 +1425,12 @@ namespace ProjectDW.Presentation
                     else spot.GetComponent<MeshRenderer>().sharedMaterial=paintMaterial;
                 }
             }
-            if(result.Reaction!=null || result.Source==AttackSource.Skill) yield return PlayReactionAccent(result,landing,null,onTargetImpact);
+            Action contact=onTargetImpact;
+            if(result.Splashes!=null && result.Splashes.Count>0)
+                contact=()=>{onTargetImpact?.Invoke();ShowSplashCoats(result,landing,freshColor,onSplashImpact);};
+            if(result.Reaction!=null || result.Source==AttackSource.Skill)yield return PlayReactionAccent(result,landing,null,contact);
             if(result.Recipe?.Pierces==true && result.Recipe.VisualKey!="하늘") yield return PlayReactionAccent(result,landing,"하늘");
+            if(result.Splashes!=null && result.Splashes.Count>0)yield return PlaySplashReactions(result,onSplashImpact,shouldPreviewStack);
             if(result.Reaction!=null && result.Reaction.Echoes.Count>0)
             {
                 for(int i=0;i<droplets.Count;i++)
@@ -1416,52 +1452,6 @@ namespace ProjectDW.Presentation
                     }
                 });
                 foreach(var drop in droplets) drop.gameObject.SetActive(false);
-            }
-            if(result.Splashes!=null && result.Splashes.Count>0)
-            {
-                for(int splashIndex=0;splashIndex<result.Splashes.Count;splashIndex++)
-                {
-                    var splash=result.Splashes[splashIndex];
-                    if(splash.TargetIndex>=enemyRoots.Count) continue;
-                    var secondary=enemyRoots[splash.TargetIndex]; var home=secondary.localPosition;
-                    var destination=secondary.TransformPoint(PaintCenter);
-                    var spreadColor=splash.Reaction!=null ? Palette.ReactionColor(splash.Reaction) : freshColor;
-                    DrawArc(landing,destination,spreadColor,.95f,.22f);
-                    yield return Animate(.16f,t=>
-                    {
-                        for(int d=0;d<droplets.Count;d++)
-                        {
-                            ColorEffect(droplets[d],PaintMat(spreadColor));
-                            float angle=d*2.4f;
-                            droplets[d].position=Vector3.Lerp(landing,destination,t)+new Vector3(Mathf.Cos(angle),Mathf.Sin(angle),-.2f)*(.2f+.4f*t);
-                            droplets[d].localScale=Vector3.one*(.7f*(1-t));
-                        }
-                    });
-                    if(splash.Reaction!=null)
-                    {
-                        ClearStroke(); foreach(var drop in droplets) drop.gameObject.SetActive(false);
-                        if(shouldPreviewStack?.Invoke(splash.TargetIndex) ?? true)
-                            yield return ShowFullStackBeforeBurst(splash.TargetIndex,splash.Reaction);
-                        var burst=new TurnResult(splash.Reaction.Recipe,result.Grade,splash.Damage,0,0,false,false,result.Actor,splash.TargetIndex,
-                            splash.Reaction.TotalPercent,source:result.Source,reaction:splash.Reaction);
-                        yield return PlayReactionAccent(burst,destination,null,()=>onSplashImpact?.Invoke(splashIndex),secondary);
-                    }
-                    else
-                    {
-                        onSplashImpact?.Invoke(splashIndex);
-                        lastHitColors[splash.TargetIndex]=spreadColor;
-                        float power=result.Source==AttackSource.Skill ? .82f : .66f;
-                        if(encounter!=null && !encounter.Enemies[splash.TargetIndex].Alive) power*=1.16f;
-                        if(result.Critical)feedback?.EmitCritical(ImpactShape.Strike,destination+Vector3.back*.55f,spreadColor,power*1.2f);
-                        else feedback?.Emit(ImpactShape.Strike,destination+Vector3.back*.55f,spreadColor,power);
-                        feedback?.Kick(EnemyArt(secondary),power,1);
-                        yield return Animate(.16f,t=>secondary.localPosition=home+Vector3.right*(.26f*Mathf.Sin(t*Mathf.PI)));
-                    }
-                    secondary.localPosition=home;
-                    foreach(var child in secondary.GetComponentsInChildren<Transform>(true)) if(child.name=="Paint on inkbeast")
-                        child.gameObject.SetActive(false);
-                    ClearStroke(); foreach(var drop in droplets) drop.gameObject.SetActive(false);
-                }
             }
             yield return PlaySupportTrails(result,landing,onAllyImpact);
             enemy.localPosition = enemyHome;

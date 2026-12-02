@@ -1,0 +1,2 @@
+result: PASS: snow area armor contacts, hit bursts and simultaneous deaths
+checks: 7

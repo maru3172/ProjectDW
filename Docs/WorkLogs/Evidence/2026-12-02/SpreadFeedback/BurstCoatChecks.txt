@@ -1,0 +1,3 @@
+result: PASS: shared explosion coats and hurts neighbors without travel, no propagation, natural stains, secondary 100 percent and overflow
+checks: 49
+cases: ["ForestPlain","ForestMixed","SnowPlain"]

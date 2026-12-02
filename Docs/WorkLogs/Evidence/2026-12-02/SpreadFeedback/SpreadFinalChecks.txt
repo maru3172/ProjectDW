@@ -1,0 +1,3 @@
+result: PASS: source pop, simultaneous fan, arrival coat/HP/paint, armor, secondary full gauge, no repeated launch and persistent stains
+checks: 44
+cases: ["ForestPlain","ForestMixed","SnowPlain"]

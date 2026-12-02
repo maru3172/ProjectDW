@@ -1,0 +1,5 @@
+error: RUNTIME_EXCEPTION: Runtime Error. InvalidOperationException: burst size stays bounded and finite
+  at ProjectDW.Editor.ConcentrationFeedbackTests.<RunAll>g__Check|0_0 (System.Boolean value, System.String message, ProjectDW.Editor.ConcentrationFeedbackTests+<>c__DisplayClass0_0& ) [0x0001a] in C:\Users\maru3\ProjectDW\Assets\ProjectDW\Editor\ConcentrationFeedbackTests.cs:15 
+  at ProjectDW.Editor.ConcentrationFeedbackTests.RunAll () [0x000d5] in C:\Users\maru3\ProjectDW\Assets\ProjectDW\Editor\ConcentrationFeedbackTests.cs:26 
+  at Script+<<Initialize>>d__0.MoveNext () [0x00007] in eval.cs:1 
+  at Unity.Pipeline.Compilation.EvalCodeCompiler.Run (Unity.Pipeline.Compilation.CompilationResult compilation, System.Boolean dryRun, System.Diagnostics.Stopwatch stopwatch, Unity.Pipeline.Telemetry.EvalAnalyticsDetails details) [0x00117] in .\Library\PackageCache\com.unity.pipeline@c0af79690db1\Runtime\Compilation\EvalCodeCompiler.cs:129 

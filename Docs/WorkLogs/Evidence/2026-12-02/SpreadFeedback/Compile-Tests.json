@@ -1,0 +1,33 @@
+{
+  "success": false,
+  "command": "recompile",
+  "data": {
+    "status": "completed",
+    "compiling": false,
+    "failed": true,
+    "compilationFailed": true,
+    "errors": [
+      {
+        "type": "compile-error",
+        "raw": "Assets\\ProjectDW\\Editor\\ConcentrationFeedbackTests.cs(67,19): error CS0165: Use of unassigned local variable 'result'",
+        "file": "Assets\\ProjectDW\\Editor\\ConcentrationFeedbackTests.cs",
+        "line": 67,
+        "column": 19,
+        "code": "CS0165",
+        "message": "Use of unassigned local variable 'result'"
+      }
+    ],
+    "warnings": [],
+    "summary": {
+      "errors": 1,
+      "warnings": 0
+    }
+  },
+  "errors": [
+    {
+      "code": "CS0165",
+      "message": "Use of unassigned local variable 'result'"
+    }
+  ],
+  "warnings": []
+}

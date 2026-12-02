@@ -1,0 +1,3 @@
+result: PASS: actual 70/60 percent combinations scale independently; full gauge first, no duplicated gauge or paint
+checks: 17
+hits: 2

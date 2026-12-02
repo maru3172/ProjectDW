@@ -280,7 +280,14 @@ namespace ProjectDW.Combat
                         int target=step.Splashes[splash].TargetIndex;
                         hiddenTargets.Add(target); stage.SetStackHidden(target,true);
                     }
-                    hud.ShowSplashImpact(step.Splashes[splash],step.Critical); PlayImpact(step); Refresh();
+                    hud.ShowSplashImpact(step.Splashes[splash],step.Critical);
+                    if(SoundEnabled && sfx)
+                    {
+                        var reaction=step.Splashes[splash].Reaction;
+                        if(reaction!=null && burstHit)sfx.PlayOneShot(burstHit,new ReactionFeedbackProfile(reaction).Sound);
+                        else if(hit)sfx.PlayOneShot(hit,.6f);
+                    }
+                    Refresh();
                 }
                 void AllyImpact(int painter)
                 {

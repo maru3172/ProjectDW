@@ -495,7 +495,7 @@ namespace ProjectDW.UI
         {
             spreadAge=0;
             var label=spreadLabels[splash.TargetIndex];
-            label.text=(critical ? "<b>Perfect!</b>\n" : "")+(splash.Reaction!=null ? splash.Reaction.Recipe.Name+" 연쇄!" : "물감 번짐")+$"\n{splash.Damage} 피해";
+            label.text=(critical ? "<b>Perfect!</b>\n" : "")+(splash.Reaction!=null ? splash.Reaction.Recipe.Name+" 연쇄!\n" : "")+$"{splash.Damage} 피해";
             label.gameObject.SetActive(true);
         }
         void ShowAllyEffect(int index,string text,Color color)

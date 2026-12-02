@@ -1,0 +1,2 @@
+result: PASS: non-reaction area contacts, hit bursts and simultaneous deaths
+checks: 7

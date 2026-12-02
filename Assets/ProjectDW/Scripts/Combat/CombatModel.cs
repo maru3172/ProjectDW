@@ -129,7 +129,8 @@ namespace ProjectDW.Combat
         public double TotalPercent => BasePercent+FinishPercent;
         public double BaseRatio => BasePercent/TotalPercent;
         public double FinishRatio => FinishPercent/TotalPercent;
-        public double Fullness => Math.Min(100,TotalPercent)/100;
+        public double ContributionPercent { get; }
+        public double Fullness => Math.Min(100,ContributionPercent)/100;
         public bool IsPure => Recipe.First==Recipe.Second;
         public IReadOnlyList<ColorEcho> Echoes { get; }
         public Pigment? DominantColor { get; }
@@ -143,8 +144,9 @@ namespace ProjectDW.Combat
         public int Damage { get; }
         public int Healing { get; }
         public int Shield { get; }
-        internal MixReaction(MixRecipe recipe,Pigment baseColor,double basePercent,Pigment finishColor,double finishPercent,IReadOnlyList<PaintLayer> remainingPaint=null)
+        internal MixReaction(MixRecipe recipe,Pigment baseColor,double basePercent,Pigment finishColor,double finishPercent,IReadOnlyList<PaintLayer> remainingPaint=null,double contributionPercent=100)
         {
+            ContributionPercent=Math.Max(0,Math.Min(100,contributionPercent));
             RemainingPaint=remainingPaint ?? Array.Empty<PaintLayer>();
             Recipe=recipe; BaseColor=baseColor; BasePercent=basePercent; FinishColor=finishColor; FinishPercent=finishPercent;
             double Share(Pigment color) => (baseColor==color ? BaseRatio : 0)+(finishColor==color ? FinishRatio : 0);
@@ -443,7 +445,7 @@ namespace ProjectDW.Combat
                 double ratio=100*first.Percent/(first.Percent+second.Percent);
                 var remaining=i==filled.Count-2 ? new List<PaintLayer>(target.PaintLayers) : filled.GetRange(i+1,filled.Count-i-1);
                 var recipe=first.Color==second.Color ? NativeEffects[(int)first.Color] : FindRecipe(first.Color,second.Color);
-                reactions.Add(new MixReaction(recipe,first.Color,ratio,second.Color,100-ratio,remaining.AsReadOnly()));
+                reactions.Add(new MixReaction(recipe,first.Color,ratio,second.Color,100-ratio,remaining.AsReadOnly(),first.Percent+second.Percent));
             }
             return reactions;
         }

@@ -16,20 +16,22 @@ namespace ProjectDW.Presentation
             float fullness=Mathf.Clamp01((float)reaction.Fullness);
             Pure=reaction.IsPure;BaseShare=Pure ? 1 : Mathf.Clamp01((float)reaction.BaseRatio);
             float cohesion=Pure ? 1 : Mathf.Abs(BaseShare*2-1);
-            // Full-gauge chains keep normalized ratios: concentration means the leading pigment's share.
+            // Keep composition and each pair's share of the consumed full gauge separate.
             Concentration=fullness*(Pure ? 1 : Mathf.Max(BaseShare,1-BaseShare));
             var recipe=reaction.Recipe;
             float budget=Mathf.Max(1,recipe.Damage+recipe.Healing+recipe.Shield*.8f+(recipe.StopsCharge ? 10 : 0));
             float output=(reaction.Damage+reaction.Healing+reaction.Shield*.8f+(float)reaction.PrimaryControl*10)/budget;
             float potency=Mathf.Clamp01(output/1.5f);
-            Scale=Mathf.Clamp(1.18f+.52f*Mathf.Sqrt(Concentration)+.1f*potency+.08f*cohesion+(Pure ? .28f : 0),1.28f,2.15f);
-            Density=Mathf.Clamp(.3f+.6f*Concentration+.1f*cohesion+(Pure ? .15f : 0),.4f,1.25f);
-            Depth=Mathf.Clamp01(.25f+.55f*Concentration+.15f*cohesion+(Pure ? .1f : 0));
-            Speed=.8f+.3f*Concentration+(Pure ? .1f : 0);
+            float leading=Pure ? 1 : Mathf.Max(BaseShare,1-BaseShare);
+            float size=.72f+.8f*leading*leading+.05f*potency+.08f*cohesion+(Pure ? .3f : 0);
+            Scale=Mathf.Clamp(size*(.55f+.45f*Mathf.Pow(fullness,1.6f)),.45f,1.95f);
+            Density=Mathf.Clamp(.2f+.7f*fullness+.1f*cohesion+(Pure ? .1f : 0),.25f,1.15f);
+            Depth=Mathf.Clamp01(.2f+.6f*fullness+.1f*cohesion+(Pure ? .1f : 0));
+            Speed=.75f+.35f*fullness+(Pure ? .1f : 0);
             Recoil=.95f+.55f*Concentration+.22f*potency+(Pure ? .18f : 0);
-            Life=.5f+.14f*Concentration+(Pure ? .06f : 0);
-            Sound=Mathf.Clamp01(.55f+.35f*Concentration+(Pure ? .1f : 0));
-            Droplets=Mathf.RoundToInt(12+16*Concentration+4*cohesion+(Pure ? 6 : 0));
+            Life=.4f+.2f*fullness+(Pure ? .05f : 0);
+            Sound=Mathf.Clamp01(.4f+.5f*fullness+(Pure ? .1f : 0));
+            Droplets=Mathf.RoundToInt(6+18*fullness+4*cohesion+(Pure ? 6 : 0));
         }
         public Color Tint(Color pigment)
         {
@@ -39,7 +41,7 @@ namespace ProjectDW.Presentation
         public static float SupportScale(int amount,bool pure)
             =>(.55f+.5f*Mathf.Sqrt(Mathf.Clamp01(amount/20f)))*(pure ? 1.08f : 1);
     }
-    internal enum ImpactShape { Strike, Skill, Blast, Flame, Scorch, Roots, Snare, Fracture, Bloom, Drain, Ward, Wave, Pierce, Charge, Hurt, Block, Parry, Shatter, Defeat, Counter, Passive }
+    internal enum ImpactShape { Strike, Skill, Blast, Flame, Scorch, Roots, Snare, Fracture, Bloom, Drain, Ward, Wave, Pierce, Charge, Hurt, Block, Parry, Shatter, Defeat, Counter, Passive, Spread, Coat }
     internal enum ImpactMotion { Hit, Critical, Counter, Block, Parry }
 
     // One dynamic mesh per event, with a fixed pool. Feedback never changes game time or input.
@@ -142,7 +144,7 @@ namespace ProjectDW.Presentation
             Canvas canvas=null;
             foreach(var candidate in bursts) if(!candidate.Root.gameObject.activeSelf) {canvas=candidate;break;}
             if(canvas==null) canvas=bursts[next++%bursts.Length];
-            canvas.Age=0; canvas.Life=shape==ImpactShape.Strike ? .34f : shape==ImpactShape.Skill ? .48f : shape==ImpactShape.Defeat ? .72f : .62f;
+            canvas.Age=0; canvas.Life=shape==ImpactShape.Strike ? .34f : shape==ImpactShape.Spread ? .34f : shape==ImpactShape.Coat ? .46f : shape==ImpactShape.Skill ? .48f : shape==ImpactShape.Defeat ? .72f : .62f;
             canvas.Shape=shape; canvas.Color=color; canvas.Power=power;
             canvas.Critical=false;canvas.Follow=null;canvas.HasMix=false;canvas.Pure=false;canvas.Density=canvas.Speed=1;lastEmitted=canvas;
             canvas.Seed=++serial;
@@ -317,6 +319,25 @@ namespace ProjectDW.Presentation
             bool dying=c.Shape==ImpactShape.Defeat;
             void Stamp(Vector2 p,Vector2 scale,float rotation,int cell,Color tint)=>c.Stamp(p*size,scale*size,rotation,cell,tint);
             Color PigmentTint(int index,int count) => !c.HasMix ? c.Color : c.Pure || index<Mathf.RoundToInt(count*c.BaseShare) ? c.BaseTint : c.FinishTint;
+            if(c.Shape==ImpactShape.Spread || c.Shape==ImpactShape.Coat)
+            {
+                bool coating=c.Shape==ImpactShape.Coat;
+                for(int i=0;i<(coating ? 4 : 2);i++)
+                {
+                    float angle=Noise(seed+i*23)*Mathf.PI*2;
+                    var point=new Vector2(Mathf.Cos(angle),Mathf.Sin(angle))*(coating ? .35f : .14f)*pop;
+                    float blot=(coating ? .72f : 1.1f)*(1-t*.35f)*pop;
+                    Stamp(point+Vector2.down*(t*.12f),new Vector2(blot,blot*(coating ? 1.1f : .7f)),angle*Mathf.Rad2Deg,i%4,Palette.Alpha(c.Color,fade));
+                }
+                int drops=coating ? 8 : 16;
+                for(int i=0;i<drops;i++)
+                {
+                    float a=Noise(seed+i*31)*Mathf.PI*2,n=Noise(seed+i*17);
+                    var point=new Vector2(Mathf.Cos(a),Mathf.Sin(a))*(.15f+pop*(coating ? .48f : 1.1f)*( .65f+n*.55f));point.y-=t*t*.3f;
+                    Stamp(point,new Vector2(.13f,.23f)*(1-t*.5f),a*Mathf.Rad2Deg-90,8+i%4,Palette.Alpha(c.Color,fade));
+                }
+                c.Upload();return;
+            }
             if(c.Shape==ImpactShape.Passive)
             {
                 // A brief gold paint seal belongs to the actor, distinct from the teal ready aura.
