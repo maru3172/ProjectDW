@@ -81,6 +81,7 @@ namespace ProjectDW.Combat
         public double ConsumedPercent { get; }
         public MixRecipe Recipe { get; }
         public TimingGrade Grade { get; }
+        public bool Critical => Grade==TimingGrade.Perfect && (Source==AttackSource.Timed || Source==AttackSource.Skill);
         public int Outgoing { get; }
         public int Incoming { get; }
         public int Healed { get; }
@@ -272,9 +273,24 @@ namespace ProjectDW.Combat
         public EnemyIntent IntentFor(int index)
         {
             if (enemies.Count == 0) return default;
-            if (enemies[index].IsBoss) return Intents[Turn % Intents.Length];
-            bool charge = (Turn + index) % 3 == 1;
-            return new EnemyIntent(charge ? "잉크 뛰어들기" : "잉크 튀기기", charge ? "근거리 7 피해 · 패링 / 반격" : "원거리 4 피해 · 막기", charge ? 7 : 4, charge:charge, ranged:!charge);
+            EnemyIntent intent;
+            if (enemies[index].IsBoss) intent=Intents[Turn % Intents.Length];
+            else
+            {
+                intent=EnemyRoster.Intent(enemies[index].Species,Turn,index);
+            }
+            bool rally=enemies.Exists(e=>e.Alive && !e.Stopped && e.Trait==EnemyTrait.BellKeeper);
+            return rally && intent.Damage>0 ? new EnemyIntent(intent.Name,"경종 지원 +2 · "+(intent.Damage+2)+" 피해",intent.Damage+2,intent.Guard,intent.Charge,intent.Ranged) : intent;
+        }
+        public bool CanEnemyRiposte(int enemyIndex,int painterIndex) => Phase==BattlePhase.Resolving && enemyIndex>=0 && enemyIndex<enemies.Count && painterIndex>=0 && painterIndex<painters.Count && enemies[enemyIndex].Alive && enemies[enemyIndex].CounterReady && !enemies[enemyIndex].Stopped && painters[painterIndex].Alive;
+        public bool ApplyEnemyRiposte(int enemyIndex,int painterIndex,out int healthDamage,out int absorbed)
+        {
+            healthDamage=absorbed=0;
+            if(!CanEnemyRiposte(enemyIndex,painterIndex)) return false;
+            enemies[enemyIndex].CounterReady=false;
+            var painter=painters[painterIndex]; absorbed=Math.Min(5,painter.Shield); painter.Shield-=absorbed;
+            healthDamage=Math.Min(painter.Health,5-absorbed); painter.Health-=healthDamage;
+            return true;
         }
         public bool Finished => Phase == BattlePhase.Won || Phase == BattlePhase.Lost;
         public MixRecipe SelectedRecipe => selected.Count == 1 && Target?.Paint is Pigment paint ? FindRecipe(paint, selected[0]) : null;
@@ -506,6 +522,12 @@ namespace ProjectDW.Combat
             int skillDamage=firstStep && source==AttackSource.Skill ? passive==PainterPassive.Ember ? 12 : passive==PainterPassive.Afterglow ? 6 : 0 : 0;
             int raw=(firstStep ? source==AttackSource.Counter ? CounterDamage : BaseDamage : 0)+(reaction?.Damage ?? 0)+timing+target.ExposureBonus+bonus+skillDamage;
             int hit=intent.Guard && !(source==AttackSource.Skill && passive==PainterPassive.Prism) ? (int)Math.Ceiling(raw*(.35+.65*(reaction?.GuardPenetration ?? 0))) : raw;
+            if(target.IceArmor>0)
+            {
+                if(reaction==null && grade!=TimingGrade.Perfect && source!=AttackSource.Counter) hit=Math.Max(1,hit-target.IceArmor);
+                target.IceArmor=0;
+            }
+            if(reaction!=null) target.CounterReady=false;
             target.Health=Math.Max(0,target.Health-hit);
             int heal=Math.Min(reaction?.Healing ?? 0,PainterState.MaxHealth-painter.Health); painter.Health+=heal;
             int shield=reaction?.Shield ?? 0; painter.Shield+=shield;
@@ -581,6 +603,11 @@ namespace ProjectDW.Combat
                     var chains=FillPaint(other,painter.Color,dose);
                     int splashRaw=Math.Max(3,(int)Math.Ceiling((reaction?.Damage ?? 12)*.5))+(passive==PainterPassive.Overflow ? 5 : 0);
                     int damage=otherIntent.Guard ? (int)Math.Ceiling(splashRaw*.35) : splashRaw;
+                    if(other.IceArmor>0)
+                    {
+                        if(chains.Count==0 && grade!=TimingGrade.Perfect && source!=AttackSource.Counter) damage=Math.Max(1,damage-other.IceArmor);
+                        other.IceArmor=0;
+                    }
                     other.Health=Math.Max(0,other.Health-damage);
                     bool completed=source==AttackSource.Counter && i==enemyCursor && enemyActionApplied;
                     if(!completed && passive==PainterPassive.Undertow)
@@ -648,7 +675,8 @@ namespace ProjectDW.Combat
         public bool CompletePlayerAction()
         {
             if (Phase != BattlePhase.Resolving) return false;
-            if (!enemies.Exists(e => e.Alive)) Phase = IsBossRound ? BattlePhase.Won : BattlePhase.RoundCleared;
+            if (PlayerHealth==0) Phase=BattlePhase.Lost;
+            else if (!enemies.Exists(e => e.Alive)) Phase = IsBossRound ? BattlePhase.Won : BattlePhase.RoundCleared;
             else if (ActionsRemaining > 0 || painters.Exists(p=>p.SkillReady))
             {
                 Phase = BattlePhase.Choose;
@@ -697,6 +725,7 @@ namespace ProjectDW.Combat
                 Turn++; BattleTurn++; acted.Clear();
                 foreach(var painter in painters) painter.Shield=0;
                 foreach (var enemy in enemies) { enemy.Stopped = false; enemy.DamageReduction=0; }
+                PrepareRegionalTraits();
                 if (!Target.Alive) TargetIndex = enemies.FindIndex(e => e.Alive);
                 Phase = BattlePhase.Choose;
             }
@@ -724,13 +753,27 @@ namespace ProjectDW.Combat
         {
             enemies.Clear();
             int count = IsBossRound ? 1 : Round + 1;
-            for (int i = 0; i < count; i++) enemies.Add(new EnemyState(IsBossRound ? Location.Boss : $"{Location.Minion} {i+1}", IsBossRound ? MaxEnemyHealth : 38 + Round * 8, IsBossRound));
+            for (int i = 0; i < count; i++)
+            {
+                var trait=Map==MapId.Snowfield ? EnemyTrait.FrostArmor : Map==MapId.MistForest && (IsBossRound || i==count-1) ? EnemyTrait.BriarGuard : Map==MapId.Village && i==0 ? EnemyTrait.BellKeeper : EnemyTrait.None;
+                var species=IsBossRound ? EnemyRoster.Boss(Map) : EnemyRoster.At(Map,i,count);
+                enemies.Add(new EnemyState(IsBossRound ? Location.Boss : EnemyRoster.Name(species), IsBossRound ? MaxEnemyHealth : 38 + Round * 8, IsBossRound,trait,species));
+            }
             Turn = 0;
+            PrepareRegionalTraits();
             TargetIndex = 0; enemyCursor = 0; DefenderIndex=0; acted.Clear();
             foreach(var painter in painters) painter.Shield=0;
             enemyActionApplied = false;
             counterPending = false;
             selected.Clear(); SelectedPainterIndex=-1;
+        }
+        void PrepareRegionalTraits()
+        {
+            foreach(var enemy in enemies)
+            {
+                enemy.CounterReady=enemy.Alive && enemy.Trait==EnemyTrait.BriarGuard && Turn%3==0;
+                enemy.IceArmor=enemy.Alive && enemy.Trait==EnemyTrait.FrostArmor ? 4 : 0;
+            }
         }
         public bool Wait()
         {

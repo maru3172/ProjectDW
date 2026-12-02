@@ -1,0 +1,5 @@
+result: PASS: combat VFX hierarchy, families, aura, pooling, pause and recoil
+checks: 40
+screen: {"width":784,"height":464}
+measurements: [{"name":"NormalContact","width":63.4685974,"height":62.18228,"vertices":180,"shape":"Strike","age":0.0936562},{"name":"SkillContact","width":91.80945,"height":91.75084,"vertices":208,"shape":"Skill","age":0.135727808},{"name":"Blast","width":134.625488,"height":132.5694,"vertices":344,"shape":"Blast","age":0.094878},{"name":"Flame","width":135.0426,"height":144.443451,"vertices":344,"shape":"Flame","age":0.0957524},{"name":"Roots","width":118.805176,"height":122.264526,"vertices":384,"shape":"Roots","age":0.105283707},{"name":"Fracture","width":170.245026,"height":169.455383,"vertices":252,"shape":"Fracture","age":0.1192026},{"name":"Bloom","width":123.238922,"height":123.160309,"vertices":176,"shape":"Bloom","age":0.115871906},{"name":"Ward","width":153.465179,"height":132.819962,"vertices":216,"shape":"Ward","age":0.1058004},{"name":"Wave","width":149.273712,"height":77.6447754,"vertices":440,"shape":"Wave","age":0.107938007}]
+poolMeshes: 16

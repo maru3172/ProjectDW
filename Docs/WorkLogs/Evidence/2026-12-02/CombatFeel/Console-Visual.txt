@@ -1,0 +1,8 @@
+entries: []
+cursor: 30
+session: 700adaee36bd42b6920c780d2e687b18
+returned: 0
+dropped: false
+reset: false
+counts: {"error":0,"warn":0,"log":19}
+groundTruth: {"sampledUtc":"2026-12-02T01:58:35.6028033Z","ageMs":204,"compilationFailed":false,"compiling":false,"consoleErrors":0,"consoleWarnings":0,"consoleLogs":0,"seeded":true}

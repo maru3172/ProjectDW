@@ -1,0 +1,2 @@
+error: COMPILATION_ERROR: Compilation Failed: 1 error(s)
+error: line 107, col 71: error CS0103: The name 'ReferenceEquals' does not exist in the current context

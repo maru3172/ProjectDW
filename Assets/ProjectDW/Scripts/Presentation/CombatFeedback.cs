@@ -1,0 +1,322 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace ProjectDW.Presentation
+{
+    internal enum ImpactShape { Strike, Skill, Blast, Flame, Scorch, Roots, Snare, Fracture, Bloom, Drain, Ward, Wave, Pierce, Charge, Hurt, Block, Parry, Shatter, Defeat, Counter }
+    internal enum ImpactMotion { Hit, Critical, Counter, Block, Parry }
+
+    // One dynamic mesh per event, with a fixed pool. Feedback never changes game time or input.
+    internal sealed class CombatFeedback : IDisposable
+    {
+        sealed class Canvas
+        {
+            public Transform Root,Follow;
+            public Mesh Mesh;
+            public readonly List<Vector3> Vertices=new List<Vector3>(2048);
+            public readonly List<Color> Colors=new List<Color>(2048);
+            public readonly List<Vector3> UVs=new List<Vector3>(2048);
+            public readonly List<int> Triangles=new List<int>(4096);
+            public float Age,Life,Power;
+            public Color Color;
+            public ImpactShape Shape;
+            public int Seed;
+            public bool Critical;
+            public void Clear() { Vertices.Clear(); Colors.Clear(); UVs.Clear(); Triangles.Clear(); }
+            public void Upload() { Mesh.Clear(); Mesh.SetVertices(Vertices); Mesh.SetColors(Colors); Mesh.SetUVs(0,UVs); Mesh.SetTriangles(Triangles,0); Mesh.RecalculateBounds(); }
+            public void Quad(Vector2 a,Vector2 b,Vector2 c,Vector2 d,Color color)
+            {
+                int n=Vertices.Count;
+                Vertices.Add(a); Vertices.Add(b); Vertices.Add(c); Vertices.Add(d);
+                for(int i=0;i<4;i++) { Colors.Add(color);UVs.Add(Vector3.zero); }
+                Triangles.Add(n); Triangles.Add(n+1); Triangles.Add(n+2); Triangles.Add(n); Triangles.Add(n+2); Triangles.Add(n+3);
+            }
+            public void Stamp(Vector2 center,Vector2 size,float angle,int cell,Color color)
+            {
+                float a=angle*Mathf.Deg2Rad;var x=new Vector2(Mathf.Cos(a),Mathf.Sin(a))*size.x*.5f;var y=new Vector2(-Mathf.Sin(a),Mathf.Cos(a))*size.y*.5f;
+                int n=Vertices.Count;Quad(center-x-y,center+x-y,center+x+y,center-x+y,color);
+                int column=cell%4,row=3-cell/4;const float inset=.005f;
+                float u=column*.25f+inset,v=row*.25f+inset,edge=.25f-inset*2;
+                UVs[n]=new Vector3(u,v,1);UVs[n+1]=new Vector3(u+edge,v,1);UVs[n+2]=new Vector3(u+edge,v+edge,1);UVs[n+3]=new Vector3(u,v+edge,1);
+            }
+            public void Stroke(Vector2 a,Vector2 b,float width,Color color)
+            {
+                var normal=new Vector2(-(b-a).y,(b-a).x).normalized*width*.5f;
+                Quad(a+normal,b+normal,b-normal,a-normal,color);
+            }
+            public void Leaf(Vector2 center,Vector2 direction,float length,float width,Color color)
+            {
+                var side=new Vector2(-direction.y,direction.x)*width;
+                Quad(center-direction*length*.5f,center+side,center+direction*length*.5f,center-side,color);
+            }
+            public void Arc(Vector2 center,Vector2 radius,float start,float span,float width,Color color,int segments=36)
+            {
+                for(int i=0;i<segments;i++)
+                {
+                    float a=start+span*i/segments,b=start+span*(i+1)/segments;
+                    Vector2 Point(float angle,float inset) => center+new Vector2(Mathf.Cos(angle)*(radius.x-inset),Mathf.Sin(angle)*(radius.y-inset));
+                    Quad(Point(a,0),Point(b,0),Point(b,width),Point(a,width),color);
+                }
+            }
+        }
+        sealed class Recoil
+        {
+            public Transform Target;
+            public Vector3 Position,Scale;
+            public Quaternion Rotation;
+            public float Age,Power,Direction,Hold;
+            public ImpactMotion Motion;
+        }
+        readonly Transform root;
+        readonly Camera camera;
+        readonly Material material;
+        readonly Canvas[] bursts=new Canvas[12],ready=new Canvas[4],spent=new Canvas[4];
+        readonly Recoil[] recoils=new Recoil[8];
+        int next,serial;
+        Canvas lastEmitted;
+        public CombatFeedback(Transform parent,Camera camera)
+        {
+            this.camera=camera;
+            root=new GameObject("Combat impact pool").transform; root.SetParent(parent,false);
+            material=new Material(Resources.Load<Shader>("CombatFeedback")) {name="Paper impact ink",hideFlags=HideFlags.DontSave};
+            material.SetTexture("_MainTex",Resources.Load<Texture2D>("PaintImpactAtlas-wet-v2"));
+            for(int i=0;i<bursts.Length;i++) bursts[i]=Create("Impact slot "+i);
+            for(int i=0;i<ready.Length;i++) ready[i]=Create("Skill ready aura "+i);
+            for(int i=0;i<spent.Length;i++) spent[i]=Create("Ordinary action spent "+i);
+            for(int i=0;i<recoils.Length;i++) recoils[i]=new Recoil();
+        }
+        Canvas Create(string name)
+        {
+            var go=new GameObject(name,typeof(MeshFilter),typeof(MeshRenderer)); go.transform.SetParent(root,false);
+            var mesh=new Mesh {name=name,hideFlags=HideFlags.DontSave}; mesh.MarkDynamic();
+            go.GetComponent<MeshFilter>().sharedMesh=mesh; go.GetComponent<MeshRenderer>().sharedMaterial=material;
+            go.GetComponent<MeshRenderer>().shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+            go.GetComponent<MeshRenderer>().receiveShadows=false; go.SetActive(false);
+            return new Canvas {Root=go.transform,Mesh=mesh};
+        }
+        public void Emit(ImpactShape shape,Vector3 position,Color color,float power=1)
+        {
+            Canvas canvas=null;
+            foreach(var candidate in bursts) if(!candidate.Root.gameObject.activeSelf) {canvas=candidate;break;}
+            if(canvas==null) canvas=bursts[next++%bursts.Length];
+            canvas.Age=0; canvas.Life=shape==ImpactShape.Strike ? .34f : shape==ImpactShape.Skill ? .48f : shape==ImpactShape.Defeat ? .72f : .62f;
+            canvas.Shape=shape; canvas.Color=color; canvas.Power=power;
+            canvas.Critical=false;lastEmitted=canvas;
+            canvas.Seed=++serial;
+            canvas.Root.position=position; canvas.Root.rotation=camera.transform.rotation; canvas.Root.gameObject.SetActive(true);
+            Draw(canvas);
+        }
+        public void EmitCritical(ImpactShape shape,Vector3 position,Color color,float power)
+        {Emit(shape,position,color,power);lastEmitted.Critical=true;Draw(lastEmitted);}
+        public void SetReady(int index,Transform hero,bool active)
+        {
+            if(index<0 || index>=ready.Length) return;
+            var canvas=ready[index]; canvas.Follow=hero;
+            if(active && !canvas.Root.gameObject.activeSelf) canvas.Age=0;
+            canvas.Root.gameObject.SetActive(active && hero);
+        }
+        public void SetSpent(int index,Transform hero,bool active)
+        {
+            if(index<0 || index>=spent.Length) return;
+            var canvas=spent[index];canvas.Follow=hero;
+            if(active && !canvas.Root.gameObject.activeSelf)canvas.Age=0;
+            canvas.Root.gameObject.SetActive(active && hero);
+        }
+        public static Mesh CreateStampMesh(int cell,string name)
+        {
+            var canvas=new Canvas {Mesh=new Mesh {name=name,hideFlags=HideFlags.DontSave}};
+            canvas.Stamp(Vector2.zero,Vector2.one,0,cell,Color.white);canvas.Upload();return canvas.Mesh;
+        }
+        public void Kick(Transform target,float power,float direction)
+        {KickAs(target,power,direction,ImpactMotion.Hit);}
+        public void KickAs(Transform target,float power,float direction,ImpactMotion motion)
+        {
+            if(!target) return;
+            Recoil recoil=null;
+            foreach(var item in recoils) if(item.Target==target) {recoil=item;break;}
+            if(recoil==null) foreach(var item in recoils) if(!item.Target) {recoil=item;break;}
+            if(recoil==null) return;
+            if(!recoil.Target) {recoil.Target=target;recoil.Position=target.localPosition;recoil.Scale=target.localScale;recoil.Rotation=target.localRotation;}
+            recoil.Power=power; recoil.Direction=direction; recoil.Age=0;
+            recoil.Motion=motion;
+            recoil.Hold=Mathf.Lerp(.018f,.045f,Mathf.InverseLerp(.6f,1.8f,power));
+            Pose(recoil,1);
+        }
+        public void Tick(float delta)
+        {
+            delta=Mathf.Min(delta,.05f);
+            foreach(var canvas in bursts) if(canvas.Root.gameObject.activeSelf)
+            {
+                canvas.Age+=delta;
+                if(canvas.Age>=canvas.Life) {canvas.Root.gameObject.SetActive(false);continue;}
+                Draw(canvas);
+            }
+            foreach(var canvas in ready) if(canvas.Root.gameObject.activeSelf)
+            {
+                if(!canvas.Follow) {canvas.Root.gameObject.SetActive(false);continue;}
+                canvas.Age+=delta;canvas.Clear();float clock=canvas.Age;
+                canvas.Root.position=canvas.Follow.position+new Vector3(0,1.02f,-.42f);canvas.Root.rotation=camera.transform.rotation;
+                for(int i=0;i<5;i++)
+                {
+                    float t=Mathf.Repeat(clock*.28f+i*.2f,1),side=i%2==0 ? -1 : 1;
+                    var point=new Vector2(side*(.43f+.06f*Mathf.Sin(clock+i)),-.68f+t*1.55f);
+                    canvas.Stamp(point,new Vector2(.16f,.27f)*(1+.1f*Mathf.Sin(clock*2+i)),side*15,8+i%4,Palette.Alpha(Palette.SkillResource,Mathf.Sin(t*Mathf.PI)*.75f));
+                }
+                canvas.Stamp(new Vector2(-.42f,.02f),new Vector2(.36f,1.5f),-15,9,Palette.Alpha(Palette.SkillResource,.35f));
+                canvas.Stamp(new Vector2(.43f,.05f),new Vector2(.34f,1.45f),12,10,Palette.Alpha(Palette.SkillResource,.32f));
+                canvas.Upload();
+            }
+            foreach(var canvas in spent) if(canvas.Root.gameObject.activeSelf)
+            {
+                if(!canvas.Follow) {canvas.Root.gameObject.SetActive(false);continue;}
+                canvas.Age+=delta;canvas.Clear();
+                canvas.Root.position=canvas.Follow.position+new Vector3(0,.14f,-.72f);canvas.Root.rotation=camera.transform.rotation;
+                canvas.Stamp(new Vector2(0,-.015f),new Vector2(1.1f,.31f),-9,6,Palette.Alpha(Palette.Ink,.75f));
+                canvas.Stamp(Vector2.zero,new Vector2(1.02f,.24f),-9,6,Palette.Alpha(Palette.Paper,.62f));
+                for(int i=0;i<2;i++)
+                {
+                    float t=Mathf.Repeat(canvas.Age*.3f+i*.5f,1);
+                    canvas.Stamp(new Vector2(.4f+i*.07f,.05f+t*.4f),new Vector2(.1f,.14f),i*41,12+i,Palette.Alpha(Palette.Muted,(1-t)*.45f));
+                }
+                canvas.Upload();
+            }
+            foreach(var recoil in recoils) if(recoil.Target)
+            {
+                recoil.Age+=delta;float t=Mathf.Clamp01((recoil.Age-recoil.Hold)/.24f);
+                float pulse=recoil.Age<recoil.Hold ? 1 : Mathf.Cos(t*8)*Mathf.Exp(-t*5);
+                Pose(recoil,pulse);
+                if(t>=1) Restore(recoil);
+            }
+        }
+        static void Pose(Recoil recoil,float pulse)
+        {
+            var target=recoil.Target;
+            if(recoil.Motion==ImpactMotion.Block)
+            {
+                target.localPosition=recoil.Position+Vector3.right*(recoil.Direction*recoil.Power*.12f*pulse);
+                target.localScale=Vector3.Scale(recoil.Scale,new Vector3(1+recoil.Power*.12f*pulse,1-recoil.Power*.1f*pulse,1));
+                target.localRotation=recoil.Rotation*Quaternion.Euler(0,0,-recoil.Direction*recoil.Power*4*pulse);
+                return;
+            }
+            if(recoil.Motion==ImpactMotion.Parry)
+            {
+                target.localPosition=recoil.Position+new Vector3(-recoil.Direction*recoil.Power*.15f*pulse,recoil.Power*.05f*pulse,0);
+                target.localScale=Vector3.Scale(recoil.Scale,new Vector3(1-recoil.Power*.06f*pulse,1+recoil.Power*.08f*pulse,1));
+                target.localRotation=recoil.Rotation*Quaternion.Euler(0,0,recoil.Direction*recoil.Power*14*pulse);
+                return;
+            }
+            if(recoil.Motion==ImpactMotion.Counter)
+            {
+                target.localPosition=recoil.Position+new Vector3(recoil.Direction*recoil.Power*.3f*pulse,recoil.Power*.12f*pulse,0);
+                target.localScale=Vector3.Scale(recoil.Scale,new Vector3(1-recoil.Power*.08f*pulse,1+recoil.Power*.12f*pulse,1));
+                target.localRotation=recoil.Rotation*Quaternion.Euler(0,0,-recoil.Direction*recoil.Power*18*pulse);
+                return;
+            }
+            target.localPosition=recoil.Position+new Vector3(recoil.Direction*recoil.Power*.24f*pulse,recoil.Power*.065f*pulse,0);
+            target.localScale=Vector3.Scale(recoil.Scale,new Vector3(1+recoil.Power*.13f*pulse,1-recoil.Power*.18f*pulse,1));
+            target.localRotation=recoil.Rotation*Quaternion.Euler(0,0,-recoil.Direction*recoil.Power*13*pulse);
+            if(recoil.Motion==ImpactMotion.Critical)
+                target.localPosition+=new Vector3(recoil.Direction*.09f,.045f,0)*recoil.Power*pulse;
+        }
+        static float Noise(int seed) => Mathf.Repeat(Mathf.Sin(seed*12.9898f+78.233f)*43758.55f,1);
+        void Draw(Canvas c)
+        {
+            c.Clear();float t=Mathf.Clamp01(c.Age/c.Life),size=c.Power;
+            float pop=1-Mathf.Pow(1-Mathf.Clamp01(t*5),3),fade=Mathf.Pow(1-t,1.65f);
+            Color color=Palette.Alpha(c.Color,fade),light=Palette.Alpha(Color.Lerp(c.Color,Palette.Paper,.18f),fade*.8f);
+            int seed=c.Seed*97;float tilt=-22+Noise(seed)*44;
+            bool normal=c.Shape==ImpactShape.Strike,skill=c.Shape==ImpactShape.Skill;
+            bool guard=c.Shape==ImpactShape.Ward || c.Shape==ImpactShape.Block;
+            bool fire=c.Shape==ImpactShape.Flame || c.Shape==ImpactShape.Scorch;
+            bool roots=c.Shape==ImpactShape.Roots || c.Shape==ImpactShape.Snare;
+            bool healing=c.Shape==ImpactShape.Bloom || c.Shape==ImpactShape.Drain || c.Shape==ImpactShape.Charge;
+            bool piercing=c.Shape==ImpactShape.Pierce || c.Shape==ImpactShape.Fracture;
+            bool dying=c.Shape==ImpactShape.Defeat;
+            void Stamp(Vector2 p,Vector2 scale,float rotation,int cell,Color tint)=>c.Stamp(p*size,scale*size,rotation,cell,tint);
+            // The contact is a dense wet blot, followed by uneven bristle fans and ballistic drops.
+            if(!guard)
+            {
+                int core=normal ? 1 : skill ? 2 : healing ? 2 : 3;
+                for(int i=0;i<core;i++)
+                {
+                    float a=Noise(seed+i*13)*Mathf.PI*2;var point=new Vector2(Mathf.Cos(a),Mathf.Sin(a))*(i*.12f);
+                    float spread=(.55f+pop*.85f)*(1-t*.35f)*(i==0 ? 1 : .72f);
+                    int cell=healing ? 12+(seed+i)%4 : (seed+i)%4;
+                    var ink=dying ? Color.Lerp(Palette.Ink,c.Color,.16f+i*.16f) : c.Color;
+                    Stamp(point+new Vector2(.025f,-.025f),Vector2.one*spread*1.09f,tilt+i*73,cell,Palette.Alpha(Color.Lerp(ink,Palette.Ink,.35f),fade*.7f));
+                    Stamp(point,Vector2.one*spread,tilt+i*73,cell,Palette.Alpha(ink,Mathf.Min(1,fade*1.25f)));
+                }
+            }
+            int fans=normal ? 1 : skill ? 2 : guard ? 3 : 4;
+            for(int i=0;i<fans;i++)
+            {
+                float n=Noise(seed+i*29),angle=tilt+(i-fans*.5f)*48;
+                var position=new Vector2((n-.5f)*.3f,(Noise(seed+i*17)-.5f)*.28f);
+                var scale=new Vector2((normal ? 1.6f : skill ? 1.9f : 1.5f)*(.7f+.3f*pop),.48f*(1-t*.5f));
+                int cell=4+(seed+i)%4;
+                if(piercing) {angle=c.Shape==ImpactShape.Pierce ? tilt*.3f : -48+i*45;scale=new Vector2((c.Shape==ImpactShape.Pierce ? 2.6f : 1.8f)*pop,.38f);cell=8+(seed+i)%4;position.x+=c.Shape==ImpactShape.Pierce ? t*.55f : 0;}
+                else if(fire){angle=70+n*35;scale=new Vector2(.8f+pop*.7f,.45f);position.y+=t*.65f;cell=8+(seed+i)%4;}
+                else if(roots){angle=-65+i*43+t*25;float radius=c.Shape==ImpactShape.Snare ? Mathf.Lerp(.8f,.18f,pop) : Mathf.Lerp(.2f,.75f,pop);position=new Vector2(Mathf.Sin(i*2.4f)*radius,-.15f);scale=new Vector2(1.1f,.48f);}
+                else if(c.Shape==ImpactShape.Wave){angle=-18+i*12;position=new Vector2(-.35f+pop*.45f,(i-fans*.5f)*.18f);scale=new Vector2(1.8f+.3f*pop,.55f);cell=i%2==0 ? 5 : 7;}
+                else if(healing){angle=n*360+t*35;position.y+=t*.45f;scale=Vector2.one*(.55f+.35f*pop);cell=12+(seed+i)%4;}
+                else if(guard){angle=-80+i*80;position=new Vector2(Mathf.Sin(i*2.1f)*.53f,Mathf.Cos(i*2.1f)*.45f);scale=new Vector2(1.25f,.42f);}
+                else if(c.Shape==ImpactShape.Parry){angle=-50+i*24;position=new Vector2(-.25f+pop*.65f,(i-1.5f)*.15f);scale=new Vector2(1.6f,.3f);cell=8+(seed+i)%4;}
+                else if(c.Shape==ImpactShape.Counter){angle=-28+i*12;position=new Vector2(pop*.4f,-.12f+pop*.25f);scale=new Vector2(2.1f,.38f);cell=8+(seed+i)%4;}
+                else if(dying){position.y-=t*.5f;scale*=.75f;}
+                Stamp(position,scale,angle,cell,i%2==0 ? color : light);
+            }
+            int count=normal ? 9 : skill ? 16 : guard ? 10 : 24;
+            for(int i=0;i<count;i++)
+            {
+                float n=Noise(seed+i*37+11),a=Noise(seed+i*71+3)*Mathf.PI*2;
+                var direction=new Vector2(Mathf.Cos(a),Mathf.Sin(a));float speed=.65f+n*.85f;
+                var point=direction*(.14f+pop*speed);point.y-=t*t*.75f;
+                if(fire)point.y+=t*(.7f+n*.8f);
+                if(c.Shape==ImpactShape.Scorch){point.x*=.48f;point.y+=pop*.4f;}
+                if(c.Shape==ImpactShape.Pierce){point.x=.1f+pop*(.8f+n*.9f);point.y=direction.y*.4f-t*t*.3f;}
+                if(c.Shape==ImpactShape.Drain || c.Shape==ImpactShape.Charge){float radius=Mathf.Lerp(1,.15f,pop);a+=t*2.4f;point=new Vector2(Mathf.Cos(a),Mathf.Sin(a))*radius;}
+                if(c.Shape==ImpactShape.Bloom)point.y+=t*.6f;
+                if(c.Shape==ImpactShape.Wave){point.x+=pop*.35f;point.y*=.45f;}
+                if(roots)point*=new Vector2(.8f,.65f);
+                if(guard)point*=.7f;
+                if(c.Shape==ImpactShape.Parry){point.x=Mathf.Abs(point.x)*1.15f;point.y+=pop*.2f;}
+                if(c.Shape==ImpactShape.Counter){point.x=.2f+pop*(.6f+n);point.y=direction.y*.45f+pop*.3f;}
+                if(dying)point.y-=t*.5f;
+                float width=(.11f+n*.2f)*(1-t*.7f),stretch=1+(1-pop)*2.5f;
+                var scale=new Vector2(width,width*(fire ? stretch*1.7f : stretch));
+                var tint=dying ? Palette.Alpha(Color.Lerp(Palette.Ink,c.Color,n*.65f),fade) : i%4==0 ? light : color;
+                Stamp(point,scale,a*Mathf.Rad2Deg-90+i*17,8+(seed+i)%4,tint);
+            }
+            if(c.Critical)
+            {
+                for(int i=0;i<5;i++)
+                {
+                    float a=Noise(seed+i*53)*Mathf.PI*2;var d=new Vector2(Mathf.Cos(a),Mathf.Sin(a));
+                    Stamp(d*(.2f+pop*.85f),new Vector2(.25f,.55f)*(1-t*.6f),a*Mathf.Rad2Deg-90,8+(seed+i)%4,Palette.Alpha(Color.Lerp(c.Color,Palette.Paper,.4f),fade*.9f));
+                }
+            }
+            c.Upload();
+        }
+        static void Restore(Recoil recoil)
+        {
+            if(recoil.Target) {recoil.Target.localPosition=recoil.Position;recoil.Target.localScale=recoil.Scale;recoil.Target.localRotation=recoil.Rotation;}
+            recoil.Target=null;
+        }
+        public void Clear()
+        {
+            foreach(var canvas in bursts) canvas.Root.gameObject.SetActive(false);
+            foreach(var canvas in ready) canvas.Root.gameObject.SetActive(false);
+            foreach(var canvas in spent) canvas.Root.gameObject.SetActive(false);
+            foreach(var recoil in recoils) Restore(recoil);
+        }
+        public void Dispose()
+        {
+            foreach(var canvas in bursts) Destroy(canvas.Mesh);
+            foreach(var canvas in ready) Destroy(canvas.Mesh);
+            foreach(var canvas in spent) Destroy(canvas.Mesh);
+            Destroy(material); if(root) Destroy(root.gameObject);
+        }
+        static void Destroy(UnityEngine.Object obj) {if(Application.isPlaying) UnityEngine.Object.Destroy(obj);else UnityEngine.Object.DestroyImmediate(obj);}
+    }
+}

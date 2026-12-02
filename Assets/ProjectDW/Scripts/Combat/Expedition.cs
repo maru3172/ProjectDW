@@ -4,6 +4,36 @@ using System.Collections.Generic;
 namespace ProjectDW.Combat
 {
     public enum MapId { MistForest, Snowfield, Village }
+    public enum EnemyTrait { None, BriarGuard, FrostArmor, BellKeeper }
+    public enum EnemySpecies { Generic, MistSpitter, RootStump, ThornHopper, SnowMote, FrostTurret, IceRam, BellKeeper, AlleySlinger, RoofRunner, ForestBoss, SnowBoss, VillageBoss }
+
+    public static class EnemyRoster
+    {
+        static readonly EnemySpecies[][] regions={new[]{EnemySpecies.MistSpitter,EnemySpecies.RootStump,EnemySpecies.ThornHopper},new[]{EnemySpecies.SnowMote,EnemySpecies.FrostTurret,EnemySpecies.IceRam},new[]{EnemySpecies.BellKeeper,EnemySpecies.AlleySlinger,EnemySpecies.RoofRunner}};
+        static readonly string[] names={"잉크 방울","안개분사체","뿌리그루터기","가시도약충","서리솜방울","빙정포자","얼음뿔돌진수","경종지기","골목투척꾼","기왓장질주꾼","안개숲 잉크짐승","설원 서리뿔","마을 종탑지기"};
+        public static EnemySpecies At(MapId map,int index,int count) => regions[(int)map][count==2 && index==1 ? 2 : index];
+        public static EnemySpecies Boss(MapId map)=>(EnemySpecies)((int)EnemySpecies.ForestBoss+(int)map);
+        public static string Name(EnemySpecies species)=>names[(int)species];
+        public static string Lineup(MapId map,int count)
+        {var list=new List<string>();for(int i=0;i<count;i++)list.Add(Name(At(map,i,count)));return string.Join(" · ",list);}
+        public static EnemyIntent Intent(EnemySpecies species,int turn,int index)
+        {
+            int beat=turn%3;
+            switch(species)
+            {
+                case EnemySpecies.MistSpitter:return new EnemyIntent("잉크 튀기기","원거리 안개 분사 · 막기",beat==2 ? 5 : 4,ranged:true);
+                case EnemySpecies.RootStump:return beat==0 ? new EnemyIntent("뿌리 웅크리기","껍질 방어 · 관통/색 폭발",0,guard:true) : new EnemyIntent("뿌리 내리찍기","근거리 뿌리 타격 · 패링",8);
+                case EnemySpecies.ThornHopper:return beat==1 ? new EnemyIntent("가시 세우기","가시 방어 · 관통/색 폭발",0,guard:true) : new EnemyIntent("가시 도약","근거리 도약 · 패링",beat==0 ? 7 : 5,charge:true);
+                case EnemySpecies.SnowMote:return new EnemyIntent("서리 분사","원거리 서리 방울 · 막기",beat==2 ? 5 : 4,ranged:true);
+                case EnemySpecies.FrostTurret:return beat==2 ? new EnemyIntent("빙정 재장전","얼음 포격 재장전 · 방어",0,guard:true) : new EnemyIntent("빙정 포격","원거리 빙정 포격 · 막기",6,ranged:true);
+                case EnemySpecies.IceRam:return beat==1 ? new EnemyIntent("뿔 얼리기","뿔 방어 · 관통/색 폭발",0,guard:true) : new EnemyIntent("얼음뿔 돌진","근거리 돌진 · 패링",beat==0 ? 7 : 9,charge:true);
+                case EnemySpecies.BellKeeper:return new EnemyIntent("경종 울리기","지원자의 원거리 종소리 · 막기",2,ranged:true);
+                case EnemySpecies.AlleySlinger:return new EnemyIntent("기왓장 투척","원거리 투척 · 막기",5,ranged:true);
+                case EnemySpecies.RoofRunner:return beat==2 ? new EnemyIntent("지붕 조각","원거리 지붕 파편 · 막기",4,ranged:true) : new EnemyIntent("골목 질주","근거리 질주 · 패링",beat==0 ? 7 : 5,charge:true);
+                default:bool charge=(turn+index)%3==1;return new EnemyIntent(charge ? "잉크 뛰어들기" : "잉크 튀기기",charge ? "근거리 7 피해 · 패링 / 반격" : "원거리 4 피해 · 막기",charge ? 7 : 4,charge:charge,ranged:!charge);
+            }
+        }
+    }
 
     public sealed class MapDefinition
     {
@@ -13,6 +43,7 @@ namespace ProjectDW.Combat
         public string Description { get; }
         public string Minion { get; }
         public string Boss { get; }
+        public string Strategy => Id==MapId.MistForest ? "가시 반격 전조 · 100% 폭발로 해제" : Id==MapId.Snowfield ? "얼음 갑옷 · 정확 타격과 폭발로 돌파" : "경종 지원자 우선 처치 · 적 공격 +2 해제";
         internal MapDefinition(MapId id, string name, string scene, string description, string minion, string boss)
         { Id=id; Name=name; Scene=scene; Description=description; Minion=minion; Boss=boss; }
     }
@@ -47,10 +78,12 @@ namespace ProjectDW.Combat
         public int ExposureBonus { get; }
         public int DamageReduction { get; }
         public bool Stopped { get; }
+        public bool CounterReady { get; }
+        public int IceArmor { get; }
         internal EnemyEffectState(EnemyState enemy)
-        { PaintLayers=new List<PaintLayer>(enemy.PaintLayers).AsReadOnly(); Burn=enemy.Burn; BurnTurns=enemy.BurnTurns; ExposureBonus=enemy.ExposureBonus; DamageReduction=enemy.DamageReduction; Stopped=enemy.Stopped; }
+        { PaintLayers=new List<PaintLayer>(enemy.PaintLayers).AsReadOnly(); Burn=enemy.Burn; BurnTurns=enemy.BurnTurns; ExposureBonus=enemy.ExposureBonus; DamageReduction=enemy.DamageReduction; Stopped=enemy.Stopped; CounterReady=enemy.CounterReady; IceArmor=enemy.IceArmor; }
         internal void ApplyTo(EnemyState enemy)
-        { if(PaintLayers!=null) enemy.SetPaintLayers(PaintLayers); enemy.Burn=Burn; enemy.BurnTurns=BurnTurns; enemy.ExposureBonus=ExposureBonus; enemy.DamageReduction=DamageReduction; enemy.Stopped=Stopped; }
+        { if(PaintLayers!=null) enemy.SetPaintLayers(PaintLayers); enemy.Burn=Burn; enemy.BurnTurns=BurnTurns; enemy.ExposureBonus=ExposureBonus; enemy.DamageReduction=DamageReduction; enemy.Stopped=Stopped; enemy.CounterReady=CounterReady; enemy.IceArmor=IceArmor; }
     }
 
     public sealed class EnemyState
@@ -85,9 +118,13 @@ namespace ProjectDW.Combat
         public int DamageReduction { get; internal set; }
         public bool Stopped { get; internal set; }
         public bool IsBoss { get; }
+        public EnemyTrait Trait { get; }
+        public EnemySpecies Species { get; }
+        public bool CounterReady { get; internal set; }
+        public int IceArmor { get; internal set; }
         public bool Alive => Health > 0;
-        internal EnemyState(string name,int health,bool boss)
-        { Name=name; MaxHealth=health; Health=health; IsBoss=boss; }
+        internal EnemyState(string name,int health,bool boss,EnemyTrait trait=EnemyTrait.None,EnemySpecies species=EnemySpecies.Generic)
+        { Name=name; MaxHealth=health; Health=health; IsBoss=boss; Trait=trait; Species=species; }
     }
 
     public sealed class PainterState

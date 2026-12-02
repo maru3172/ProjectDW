@@ -135,12 +135,12 @@ namespace ProjectDW.UI
                 label.fontStyle=FontStyles.Bold;
                 label.outlineColor=Palette.Paper; label.outlineWidth=.15f;
                 painterHealthLabels[i]=label;
-                var shield=Label("Painter shield "+i,root,new Vector2(.5f,.5f),new Vector2(.5f,.5f),"",23,Palette.Hex("#B9E3EE"),TextAlignmentOptions.Center);
+                var shield=Label("Painter shield "+i,root,new Vector2(.5f,.5f),new Vector2(.5f,.5f),"",23,Palette.Shield,TextAlignmentOptions.Center);
                 shield.rectTransform.sizeDelta=new Vector2(150,32); shield.fontStyle=FontStyles.Bold;
                 shield.outlineColor=Palette.Ink; shield.outlineWidth=.2f; painterShieldLabels[i]=shield;
                 var shieldTrack=Panel("Shield track "+i,shield.transform,new Vector2(.1f,-.1f),new Vector2(.9f,.05f),Palette.Alpha(Palette.Ink,.8f));
-                shieldDamageFills[i]=Panel("Shield damage trail "+i,shieldTrack.transform,Vector2.zero,Vector2.one,Palette.HealthTrail(Palette.Hex("#8BAECB")));
-                shieldFills[i]=Panel("Shield remaining "+i,shieldTrack.transform,Vector2.zero,Vector2.one,Palette.Hex("#8BAECB"));
+                shieldDamageFills[i]=Panel("Shield damage trail "+i,shieldTrack.transform,Vector2.zero,Vector2.one,Palette.HealthTrail(Palette.Shield));
+                shieldFills[i]=Panel("Shield remaining "+i,shieldTrack.transform,Vector2.zero,Vector2.one,Palette.Shield);
                 var status=Label("Painter status "+i,root,new Vector2(.5f,.5f),new Vector2(.5f,.5f),"",17,Palette.Paper,TextAlignmentOptions.Center);
                 status.rectTransform.sizeDelta=new Vector2(112,44); status.outlineColor=Palette.Ink; status.outlineWidth=.22f;
                 painterStatusLabels[i]=status;
@@ -155,7 +155,7 @@ namespace ProjectDW.UI
             attack=Button("Attack",root,new Vector2(.56f,.045f),new Vector2(.66f,.12f),"공격",Palette.Paper,controller.Proceed,out _);
             endTurn=Button("End player turn",root,new Vector2(.56f,.045f),new Vector2(.755f,.12f),"턴 종료 · Enter",Palette.Paper,controller.EndPlayerTurn,out var endTurnLabel); endTurnLabel.fontSize=20;
             wait=Button("Wait",root,new Vector2(.67f,.045f),new Vector2(.755f,.12f),"대기",Palette.Paper,controller.Wait,out var waitLabel); waitLabel.fontSize=20;
-            skill=Button("Charged skill",root,new Vector2(.765f,.045f),new Vector2(.965f,.12f),"",Palette.Gold,controller.UseSkill,out skillLabel);
+            skill=Button("Charged skill",root,new Vector2(.765f,.045f),new Vector2(.965f,.12f),"",Palette.SkillResource,controller.UseSkill,out skillLabel);
             skillLabel.fontSize=20;
             for(int i=0;i<4;i++)
             {
@@ -164,7 +164,7 @@ namespace ProjectDW.UI
                 chargeLabels[i].fontSize=18;
                 chargeLabels[i].rectTransform.anchorMin=new Vector2(.04f,.22f);
                 var rail=Panel("Skill charge rail",partyCards[i].transform,new Vector2(.06f,.08f),new Vector2(.94f,.17f),Palette.HealthEmpty);
-                chargeFills[i]=Panel("Skill charge fill",rail.transform,Vector2.zero,new Vector2(0,1),Palette.Gold);
+                chargeFills[i]=Panel("Skill charge fill",rail.transform,Vector2.zero,new Vector2(0,1),Palette.SkillResource);
             }
             var talent=Panel("Painter talent",root,new Vector2(.035f,.145f),new Vector2(.54f,.26f),Palette.Alpha(Palette.Paper,.94f));
             talentLabel=Label("Passive and charge",talent.transform,new Vector2(.025f,.50f),new Vector2(.975f,.96f),"",19,Palette.Wine);
@@ -173,8 +173,8 @@ namespace ProjectDW.UI
             {
                 int index=i;
                 enemyTargets[i]=Button("Select enemy body "+i,root,new Vector2(.5f,.5f),new Vector2(.5f,.5f),"",Color.clear,()=>controller.ChooseTarget(index),out _);
-                statusLabels[i]=Label("Enemy color status "+i,root,new Vector2(.5f,.5f),new Vector2(.5f,.5f),"",17,Palette.Paper,TextAlignmentOptions.Center);
-                statusLabels[i].rectTransform.sizeDelta=new Vector2(160,46); statusLabels[i].outlineColor=Palette.Ink; statusLabels[i].outlineWidth=.22f;
+                statusLabels[i]=Label("Enemy color status "+i,root,new Vector2(.5f,.5f),new Vector2(.5f,.5f),"",18,Palette.Paper,TextAlignmentOptions.Center);
+                statusLabels[i].rectTransform.sizeDelta=new Vector2(200,90); statusLabels[i].fontStyle=FontStyles.Bold; statusLabels[i].outlineColor=Palette.Ink; statusLabels[i].outlineWidth=.28f;
                 spreadLabels[i]=Label("Spread impact "+i,root,new Vector2(.5f,.5f),new Vector2(.5f,.5f),"",23,Palette.Paper,TextAlignmentOptions.Center);
                 spreadLabels[i].rectTransform.sizeDelta=new Vector2(200,95);
                 spreadLabels[i].outlineColor=Palette.Ink; spreadLabels[i].outlineWidth=.18f; spreadLabels[i].gameObject.SetActive(false);
@@ -202,7 +202,7 @@ namespace ProjectDW.UI
             var arrowOutline=targetMarker.gameObject.AddComponent<UnityEngine.UI.Outline>();
             arrowOutline.effectColor=Palette.Ink; arrowOutline.effectDistance=new Vector2(2,-2);
             impactLabel=Label("Impact effect",root,new Vector2(.5f,.5f),new Vector2(.5f,.5f),"",26,Palette.Paper,TextAlignmentOptions.Center);
-            impactLabel.rectTransform.sizeDelta=new Vector2(360,125);
+            impactLabel.rectTransform.sizeDelta=new Vector2(380,155);
             impactLabel.outlineColor=Palette.Ink; impactLabel.outlineWidth=.18f;
             impactLabel.gameObject.SetActive(false);
             BuildTurnDisplay(root);
@@ -235,7 +235,7 @@ namespace ProjectDW.UI
                 {
                     var painter=model.Painters[i];
                     painterShieldLabels[i].text=$"보호막 {painter.Shield}";
-                    painterStatusLabels[i].text="<color=#ECC365>스킬 준비</color>";
+                    painterStatusLabels[i].text="<color=#35D6C7>스킬 준비</color>";
                     string state=controller.ActivePainterIndex==i ? "공격 중 · " : model.Phase==BattlePhase.Enemy && model.DefenderIndex==i ? "방어 대상 · " : model.SelectedPainterIndex==i ? "선택 · " : "";
                     painterHealthLabels[i].text=$"{painter.Health} / {PainterState.MaxHealth}";
                     painterHealthLabels[i].color=state.Length>0 ? Palette.Wine : Palette.Ink;
@@ -265,9 +265,9 @@ namespace ProjectDW.UI
                 partyCards[i].interactable=!controller.Paused && model.CanSelectPainter(i);
                 var outline=partyCards[i].GetComponent<UnityEngine.UI.Outline>();
                 if(!outline) outline=partyCards[i].gameObject.AddComponent<UnityEngine.UI.Outline>();
-                outline.effectDistance=new Vector2(2,-2); outline.effectColor=ready ? Palette.Gold : Palette.Wine;
+                outline.effectDistance=new Vector2(2,-2); outline.effectColor=ready ? Palette.SkillResource : Palette.Wine;
                 outline.enabled=ready || model.SelectedPainterIndex==i;
-                chargeFills[i].color=ready ? Palette.Gold : Palette.PigmentColor(painter.Color);
+                chargeFills[i].color=Palette.SkillResource;
                 chargeFills[i].rectTransform.anchorMax=new Vector2(painter.Charge/100f,1);
             }
             timingSurface.gameObject.SetActive(controller.AwaitingAttackInput || controller.AwaitingDefenseInput);
@@ -285,7 +285,8 @@ namespace ProjectDW.UI
                     if(state.DamageReduction>0 || state.Stopped) marks.Add($"<color=#C2D6AB>약화 {state.DamageReduction}</color>");
                     if(state.ExposureBonus>0) marks.Add($"<color=#D6BFE3>약점 {state.ExposureBonus}</color>");
                     if(model.IntentFor(i).Guard) marks.Add("<color=#B9E3EE>방어</color>");
-                    statusLabels[i].text=marks.Count>2 ? string.Join(" · ",marks.GetRange(0,2))+"\n"+string.Join(" · ",marks.GetRange(2,marks.Count-2)) : string.Join(" · ",marks);
+                    string regional=state.CounterReady && !state.Stopped ? "<color=#ECC365>가시 반격 준비\n100% 폭발로 해제</color>" : state.IceArmor>0 ? $"<color=#B9E3EE>얼음 갑옷 {state.IceArmor}\n정확 타격 · 폭발</color>" : state.Trait==EnemyTrait.BellKeeper && !state.Stopped ? "<color=#ECC365>경종 지원 +2\n지원자 우선 처치</color>" : "";
+                    statusLabels[i].text=regional+(regional.Length>0 && marks.Count>0 ? "\n" : "")+string.Join(" · ",marks);
                 }
                 bool stackVisible=visible && model.Enemies[i].Alive && !controller.Stage.IsStackHidden(i);
                 if(i<model.Enemies.Count && !ReferenceEquals(paintOwners[i],model.Enemies[i]))
@@ -442,24 +443,25 @@ namespace ProjectDW.UI
             if(result.Source==AttackSource.Counter) effect=string.IsNullOrEmpty(effect) ? "반격" : "반격 · "+effect;
             if(result.Reaction!=null && !result.Reaction.IsPure)
                 effect+=(effect.Length>0 ? "\n" : "")+$"{Expeditions.ColorName(result.Reaction.BaseColor)}·{Expeditions.ColorName(result.Reaction.FinishColor)} 잔향";
-            if(!string.IsNullOrEmpty(result.PassiveTriggered)) effect+=(effect.Length>0 ? "\n" : "")+result.PassiveTriggered;
+            if(!string.IsNullOrEmpty(result.PassiveTriggered)) effect+=(effect.Length>0 ? "\n" : "")+"패시브 · "+result.PassiveTriggered;
             if(result.Source==AttackSource.Skill) effect=controller.Model.Painters[result.ActorIndex].Definition.SkillName+"\n"+effect;
             if(includeRecipients && result.Splashes!=null && result.Splashes.Count>0)
             {
                 effect+=(effect.Length>0 ? "\n" : "")+"전체 번짐!";
-                foreach(var splash in result.Splashes) ShowSplashImpact(splash);
+                foreach(var splash in result.Splashes) ShowSplashImpact(splash,result.Critical);
             }
-            ShowHit(result.TargetIndex,effect,result.Outgoing);
+            ShowHit(result.TargetIndex,effect,result.Outgoing,result.Critical);
         }
         public void ShowAllyImpact(AllyImpact ally,Color color)
         {
             string friendly=ally.Healing>0 ? $"회복 +{ally.Healing}" : "";
-            if(ally.Shield>0) friendly+=(friendly.Length>0 ? "\n" : "")+$"보호막 +{ally.Shield}";
-            if(ally.Charge>0) friendly+=(friendly.Length>0 ? "\n" : "")+$"충전 +{ally.Charge}";
+            if(ally.Shield>0) friendly+=(friendly.Length>0 ? "\n" : "")+$"<color=#9CDAF4>보호막 +{ally.Shield}</color>";
+            if(ally.Charge>0) friendly+=(friendly.Length>0 ? "\n" : "")+$"<color=#35D6C7>충전 +{ally.Charge}</color>";
             if(friendly.Length>0) ShowAllyEffect(ally.PainterIndex,friendly,color);
         }
         public void ShowShieldAbsorption(int painter,int amount)
-        { if(amount>0) ShowAllyEffect(painter,$"보호막 {amount} 흡수",Palette.Hex("#B9E3EE")); }
+        { if(amount>0) ShowAllyEffect(painter,$"보호막 {amount} 흡수",Palette.Shield); }
+        public void ShowBurnHit(int target,int damage) {if(damage>0) ShowHit(target,"잔불",damage);}
         void UpdateShield(int index,PainterState painter)
         {
             var trail=shieldTrails[index];
@@ -480,11 +482,11 @@ namespace ProjectDW.UI
             shieldDamageFills[index].gameObject.SetActive(trail.HasTrail);
             if(!trail.HasTrail && current<=0) shieldCapacities[index]=0;
         }
-        public void ShowSplashImpact(SplashImpact splash)
+        public void ShowSplashImpact(SplashImpact splash,bool critical=false)
         {
             spreadAge=0;
             var label=spreadLabels[splash.TargetIndex];
-            label.text=(splash.Reaction!=null ? splash.Reaction.Recipe.Name+" 연쇄!" : "물감 번짐")+$"\n{splash.Damage} 피해";
+            label.text=(critical ? "<b>크리티컬!</b>\n" : "")+(splash.Reaction!=null ? splash.Reaction.Recipe.Name+" 연쇄!" : "물감 번짐")+$"\n{splash.Damage} 피해";
             label.gameObject.SetActive(true);
         }
         void ShowAllyEffect(int index,string text,Color color)
@@ -494,11 +496,11 @@ namespace ProjectDW.UI
             allyEffectLabels[index].gameObject.SetActive(true);
         }
         public void ShowCounter(int target,int damage) => ShowHit(target,"반격",damage);
-        void ShowHit(int target,string effect,int damage)
+        void ShowHit(int target,string effect,int damage,bool critical=false)
         {
             if(!impactLabel) return;
             impactTarget=target; impactAge=0;
-            impactLabel.text=(string.IsNullOrEmpty(effect) ? "" : effect+"\n")+$"{damage} 피해";
+            impactLabel.text=(string.IsNullOrEmpty(effect) ? "" : effect+"\n")+(critical ? $"<b><size=112%><color=#F4D997>크리티컬! {damage} 피해</color></size></b>" : $"{damage} 피해");
             impactLabel.gameObject.SetActive(true);
         }
         void LateUpdate()

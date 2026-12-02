@@ -1,0 +1,33 @@
+{
+  "success": false,
+  "command": "recompile",
+  "data": {
+    "status": "completed",
+    "compiling": false,
+    "failed": true,
+    "compilationFailed": true,
+    "errors": [
+      {
+        "type": "compile-error",
+        "raw": "Assets\\ProjectDW\\Scripts\\Presentation\\BattleStage.cs(582,91): error CS0103: The name 'model' does not exist in the current context",
+        "file": "Assets\\ProjectDW\\Scripts\\Presentation\\BattleStage.cs",
+        "line": 582,
+        "column": 91,
+        "code": "CS0103",
+        "message": "The name 'model' does not exist in the current context"
+      }
+    ],
+    "warnings": [],
+    "summary": {
+      "errors": 1,
+      "warnings": 0
+    }
+  },
+  "errors": [
+    {
+      "code": "CS0103",
+      "message": "The name 'model' does not exist in the current context"
+    }
+  ],
+  "warnings": []
+}

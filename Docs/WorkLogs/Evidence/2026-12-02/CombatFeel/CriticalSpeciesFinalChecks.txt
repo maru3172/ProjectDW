@@ -1,0 +1,4 @@
+result: PASS: Good/critical contacts, five motion profiles, nine regional creatures, wet flow and heavy reaction without critical label
+checks: 37
+detail: { grade = Good, damage = 9, power = 0.85, crit = False }; { grade = Perfect, damage = 12, power = 1.122, crit = True }
+poses: { profile = Hit, position = (0.24, 0.07, 0.00), scale = (1.13, 0.81, 1.00), rotation = 347.81 }; { profile = Critical, position = (0.33, 0.11, 0.00), scale = (1.13, 0.81, 1.00), rotation = 347.81 }; { profile = Counter, position = (0.30, 0.12, 0.00), scale = (0.92, 1.11, 1.00), rotation = 342.81 }; { profile = Block, position = (0.12, 0.00, 0.00), scale = (1.12, 0.89, 1.00), rotation = 356.81 }; { profile = Parry, position = (-0.15, 0.05, 0.00), scale = (0.94, 1.07, 1.00), rotation = 14.80998 }

@@ -1,0 +1,8 @@
+entries: [{"seq":369,"timestampUtc":"2026-12-02T07:06:56.1275884Z","level":"error","logType":"Error","message":"All compiler errors have to be fixed before you can enter playmode!","stackTrace":"UnityEditor.SceneView:ShowCompileErrorNotification ()\n","seeded":false},{"seq":370,"timestampUtc":"2026-12-02T07:06:56.943029Z","level":"error","logType":"Error","message":"All compiler errors have to be fixed before you can enter playmode!","stackTrace":"UnityEditor.SceneView:ShowCompileErrorNotification ()\n","seeded":false},{"seq":371,"timestampUtc":"2026-12-02T07:06:57.4397782Z","level":"error","logType":"Error","message":"All compiler errors have to be fixed before you can enter playmode!","stackTrace":"UnityEditor.SceneView:ShowCompileErrorNotification ()\n","seeded":false},{"seq":372,"timestampUtc":"2026-12-02T07:09:13.3126575Z","level":"error","logType":"Error","message":"Assets\\ProjectDW\\Scripts\\Presentation\\BattleStage.cs(582,91): error CS0103: The name 'model' does not exist in the current context","stackTrace":"","seeded":false}]
+cursor: 397
+session: 087a2e031a2a44998bedb949a03bdde1
+returned: 4
+dropped: false
+reset: false
+counts: {"error":346,"warn":0,"log":51}
+groundTruth: {"sampledUtc":"2026-12-02T07:27:32.0329425Z","ageMs":36,"compilationFailed":false,"compiling":false,"consoleErrors":0,"consoleWarnings":0,"consoleLogs":1,"seeded":true}

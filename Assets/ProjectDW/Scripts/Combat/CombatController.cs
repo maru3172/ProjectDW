@@ -33,6 +33,7 @@ namespace ProjectDW.Combat
         {
             get
             {
+                if(!string.IsNullOrEmpty(specialAction)) return specialAction;
                 if(Model.Phase==BattlePhase.Enemy) return $"적 공격 · {Model.ActingEnemy.Name} → {Model.Defender.Name} · {Model.Intent.Name}";
                 if(Model.Phase==BattlePhase.Resolving)
                     return ActivePainterIndex>=0 ? $"공격 중 · {Model.Painters[ActivePainterIndex].Name} → {Model.Target.Name}" : $"{(AppliedPaint!=null ? "효과 발동" : "물감 누적")} · {Model.Target.Name}";
@@ -45,13 +46,14 @@ namespace ProjectDW.Combat
         public bool AwaitingDefenseInput => Model.CanDefend && !defenseGrade.HasValue;
         public double EnemyElapsed => Math.Max(0, (Paused ? pauseAt : Time.unscaledTimeAsDouble) - enemyStarted);
         bool usingSkill;
+        string specialAction;
         double timingStarted;
         double enemyStarted;
         TimingGrade? pendingGrade;
         TimingGrade? defenseGrade;
         AudioSource sfx, ambient;
         readonly List<AudioClip> clips=new List<AudioClip>();
-        AudioClip click, hit, enemyHit, parry, win;
+        AudioClip click, hit, skillHit,burstHit,criticalHit,shieldHit,shieldBreak,enemyHit, parry, win;
         public void Configure(BattleStage battleStage,BattleHud battleHud,CinemachineCamera rig)
         { stage=battleStage; hud=battleHud; cameraRig=rig; }
         void Start()
@@ -220,7 +222,7 @@ namespace ProjectDW.Combat
             ActivePainterIndex=result.ActorIndex;
             ResolvedTurns++;
             AppliedPaint = result.Recipe;
-            LastJudgment=grade==TimingGrade.Perfect?"정확한 타격 · 피해 +6":grade==TimingGrade.Good?"타이밍 성공 · 피해 +3":"타이밍을 놓쳤어요 · 기본 효과 발동";
+            LastJudgment=grade==TimingGrade.Perfect?"크리티컬 · 최대 위력 · 피해 +6":grade==TimingGrade.Good?"타이밍 성공 · 피해 +3":"타이밍을 놓쳤어요 · 기본 효과 발동";
             LastMessage=$"{Model.Painters[result.ActorIndex].Name} · "+(result.Recipe != null ? $"{result.Recipe.Name} 발동 · " : $"{Expeditions.ColorName(result.Actor)} {Model.Target.PaintPercent:0}% · ")+$"{result.Outgoing} 피해"+
                 (result.BrokeGuard?" · 방어 파괴":"")+
                 (result.Healed>0?$" · 체력 {result.Healed} 회복":"");
@@ -229,10 +231,13 @@ namespace ProjectDW.Combat
         void ApplyContact(TurnResult result,CombatImpactPlayback impacts)
         {
             if(result.Reaction!=null) { stage.PrepareStackPreview(result.TargetIndex,result.Reaction); return; }
-            if(result.Reaction!=null || result.Source==AttackSource.Skill || impacts==null || !impacts.ApplyTarget(0)) return;
+            if(result.Source==AttackSource.Skill || impacts==null) return;
+            int armor=Model.Enemies[result.TargetIndex].IceArmor;
+            if(!impacts.ApplyTarget(0)) return;
+            if(armor>0 && Model.Enemies[result.TargetIndex].IceArmor==0) stage.ShowEnemyArmorBreak(result.TargetIndex);
             var first=result.Steps.Count>0 ? result.Steps[0] : result;
             foreach(var ally in first.Allies) impacts.ApplyAlly(0,ally.PainterIndex);
-            hud.ShowImpact(first,false); Play(hit); Refresh();
+            hud.ShowImpact(first,false); PlayImpact(first); Refresh();
         }
         IEnumerator PresentEffects(TurnResult result,CombatImpactPlayback impacts)
         {
@@ -251,20 +256,25 @@ namespace ProjectDW.Combat
                 Refresh();
                 void TargetImpact()
                 {
+                    int armor=Model.Enemies[step.TargetIndex].IceArmor;
                     if(!impacts.ApplyTarget(index)) return;
+                    if(armor>0 && Model.Enemies[step.TargetIndex].IceArmor==0) stage.ShowEnemyArmorBreak(step.TargetIndex);
                     hiddenTargets.Add(step.TargetIndex);
                     stage.SetStackHidden(step.TargetIndex,true);
-                    hud.ShowImpact(step,false); Play(hit); Refresh();
+                    hud.ShowImpact(step,false); PlayImpact(step); Refresh();
                 }
                 void SplashImpact(int splash)
                 {
+                    int targetIndex=step.Splashes[splash].TargetIndex;
+                    int armor=Model.Enemies[targetIndex].IceArmor;
                     if(!impacts.ApplySplash(index,splash)) return;
+                    if(armor>0 && Model.Enemies[targetIndex].IceArmor==0) stage.ShowEnemyArmorBreak(targetIndex);
                     if(step.Splashes[splash].Reaction!=null)
                     {
                         int target=step.Splashes[splash].TargetIndex;
                         hiddenTargets.Add(target); stage.SetStackHidden(target,true);
                     }
-                    hud.ShowSplashImpact(step.Splashes[splash]); Refresh();
+                    hud.ShowSplashImpact(step.Splashes[splash],step.Critical); PlayImpact(step); Refresh();
                 }
                 void AllyImpact(int painter)
                 {
@@ -290,9 +300,24 @@ namespace ProjectDW.Combat
                 ActivePainterIndex=-1;
                 Refresh();
                 yield return PresentEffects(result,impacts);
+                if(result.Source!=AttackSource.Counter && Model.CanEnemyRiposte(result.TargetIndex,result.ActorIndex))
+                {
+                    specialAction=$"가시 반격 · {Model.Enemies[result.TargetIndex].Name} → {Model.Painters[result.ActorIndex].Name}";
+                    LastMessage="가시 반격! · 준비 전조가 있던 적은 생존하면 한 번 반격합니다.";Refresh();
+                    yield return stage.PlayEnemyRiposte(result.TargetIndex,result.ActorIndex,()=>
+                    {
+                        if(!Model.ApplyEnemyRiposte(result.TargetIndex,result.ActorIndex,out int damage,out int absorbed)) return false;
+                        if(absorbed>0) {stage.ShowShieldAbsorption(result.ActorIndex,absorbed);hud.ShowShieldAbsorption(result.ActorIndex,absorbed);Play(Model.Painters[result.ActorIndex].Shield==0 ? shieldBreak : shieldHit);}
+                        stage.ShowReceivedHit(result.ActorIndex,damage,TimingGrade.Miss,false);
+                        LastMessage=$"가시 반격 · 체력 피해 {damage}"+(absorbed>0 ? $" · 보호막 {absorbed} 흡수" : "");
+                        Play(damage>0 ? enemyHit : click);Refresh();return true;
+                    });
+                    specialAction=null;
+                }
             }
             while(Paused) yield return null;
             DisplayedReaction=null; ActivePainterIndex=-1;
+            yield return stage.PlayDefeats(Model);
             Model.CompletePlayerAction();
             stage.SyncEnemies(Model);
             while (Model.Phase == BattlePhase.Enemy)
@@ -317,7 +342,7 @@ namespace ProjectDW.Combat
                 yield return stage.PlayEnemyAction(intent, enemyResult, () => EnemyElapsed, () => AwaitingDefenseInput, ApplyImpact);
                 while (Paused) yield return null;
                 if (!impactDelivered) ApplyImpact();
-                if (defense != TimingGrade.Miss && !intent.Ranged)
+                if (defense != TimingGrade.Miss && !intent.Ranged && Model.ActingEnemy.Alive)
                 {
                     CombatImpactPlayback counterImpacts=null;
                     yield return stage.PlayCounter(enemyResult, () =>
@@ -330,6 +355,7 @@ namespace ProjectDW.Combat
                         return counter;
                     },counter=>ApplyContact(counter,counterImpacts),counter=>PresentEffects(counter,counterImpacts));
                 }
+                yield return stage.PlayDefeats(Model);
                 Model.CompleteResolution();
                 stage.SyncEnemies(Model);
             }
@@ -351,13 +377,19 @@ namespace ProjectDW.Combat
         {
             var defense = Model.CanDefend ? defenseGrade ?? TimingGrade.Miss : TimingGrade.Miss;
             int shieldBefore=Model.Defender.Shield;
+            int healthBefore=Model.Defender.Health;
+            int enemyHealthBefore=Model.ActingEnemy.Health;
             if (!Model.ApplyEnemyAction(defense)) return TimingGrade.Miss;
+            int burnDamage=enemyHealthBefore-Model.ActingEnemy.Health;
+            if(burnDamage>0) {stage.ShowBurnHit(IndexOfActingEnemy(),burnDamage);hud.ShowBurnHit(IndexOfActingEnemy(),burnDamage);}
             int absorbed=shieldBefore-Model.Defender.Shield;
             if(absorbed>0)
             {
                 stage.ShowShieldAbsorption(Model.DefenderIndex,absorbed);
                 hud.ShowShieldAbsorption(Model.DefenderIndex,absorbed);
+                Play(Model.Defender.Shield==0 ? shieldBreak : shieldHit);
             }
+            if(!intent.Guard && !result.Stopped) stage.ShowReceivedHit(Model.DefenderIndex,healthBefore-Model.Defender.Health,defense,intent.Ranged);
             if (defense != TimingGrade.Miss)
             {
                 LastMessage = intent.Ranged ? $"{Model.Defender.Name} · 원거리 공격 막기!" : $"{Model.Defender.Name} · 패링 성공 · 반격!";
@@ -372,7 +404,8 @@ namespace ProjectDW.Combat
             else
                 LastMessage = $"{intent.Name} · 받은 피해 {result.Incoming}";
             if(absorbed>0) LastMessage=$"{intent.Name} · 보호막 {absorbed} 흡수"+(result.Incoming>0 ? $" · 체력 피해 {result.Incoming}" : "");
-            if (defense == TimingGrade.Miss && !intent.Guard) Play(result.Incoming > 0 ? enemyHit : click);
+            if (defense == TimingGrade.Miss && !intent.Guard)
+            { if(healthBefore>Model.Defender.Health) Play(enemyHit);else if(absorbed==0) Play(click); }
             Refresh();
             return defense;
         }
@@ -428,8 +461,11 @@ namespace ProjectDW.Combat
         void CreateAudio()
         {
             sfx=gameObject.AddComponent<AudioSource>(); sfx.playOnAwake=false; sfx.spatialBlend=0; sfx.volume=.55f;
-            click=Tone("Pigment selected",880,.07f,1120); hit=Tone("Brush impact",180,.18f,75); win=Tone("Diary complete",523,.55f,1046);
-            enemyHit = Tone("Ink impact", 110, .24f, 45);
+            click=Tone("Pigment selected",880,.07f,1120); hit=PaintSound("Wet brush slap",.12f,1,1); win=Tone("Diary complete",523,.55f,1046);
+            skillHit=PaintSound("Heavy paint slap",.17f,2,1.15f);burstHit=PaintSound("Wet pigment burst",.23f,3,1.35f);
+            criticalHit=PaintSound("Critical wet paint crack",.25f,7,1.4f);
+            shieldHit=PaintSound("Shield paint splash",.14f,4,.8f);shieldBreak=PaintSound("Shield paint rupture",.21f,5,1.1f);
+            enemyHit = PaintSound("Ink contact",.18f,6,1);
             parry = Tone("Brush parry", 1050, .16f, 565);
             ambient=gameObject.AddComponent<AudioSource>(); ambient.playOnAwake=false; ambient.loop=true; ambient.volume=.12f;
             const int rate=22050; var samples=new float[rate*8]; var random=new System.Random(47); float noise=0;
@@ -442,6 +478,24 @@ namespace ProjectDW.Combat
             var bed=AudioClip.Create("Forest wind",samples.Length,1,rate,false); bed.SetData(samples,0); clips.Add(bed);
             ambient.clip=bed; ambient.Play();
         }
+        AudioClip PaintSound(string label,float duration,int seed,float weight)
+        {
+            const int rate=22050;var samples=new float[Mathf.CeilToInt(duration*rate)];var random=new System.Random(4927+seed*173);
+            float filtered=0;double phase=0;
+            for(int i=0;i<samples.Length;i++)
+            {
+                float t=i/(float)rate,u=t/duration,white=(float)random.NextDouble()*2-1;
+                filtered=Mathf.Lerp(filtered,white,.32f);phase+=Mathf.Lerp(155,48,u)/rate*Math.PI*2;
+                float thud=(float)Math.Sin(phase)*Mathf.Exp(-t*35)*.19f;
+                float wet=filtered*Mathf.Exp(-t*19)*(.26f+.06f*Mathf.Sin(t*130));
+                float bristle=white*Mathf.Exp(-t*11)*.045f;
+                float edge=Mathf.Clamp01(Mathf.Min(t/.005f,(duration-t)/.012f));
+                samples[i]=Mathf.Clamp((thud+wet+bristle)*edge*weight,-.32f,.32f);
+            }
+            var clip=AudioClip.Create(label,samples.Length,1,rate,false);clip.SetData(samples,0);clips.Add(clip);return clip;
+        }
+        void PlayImpact(TurnResult result)
+        {Play(result.Reaction!=null ? burstHit : result.Source==AttackSource.Skill || result.Source==AttackSource.Counter ? skillHit : hit);if(result.Critical)Play(criticalHit);}
         void Play(AudioClip clip) { if(SoundEnabled && sfx && clip) sfx.PlayOneShot(clip); }
         void OnDestroy()
         {

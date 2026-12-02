@@ -241,7 +241,7 @@ namespace ProjectDW.UI
         {
             stage.SetParty(Formation.Palette,Formation.Party);
             var location=Expeditions.Get(SelectedMap);
-            mapTitle.text=location.Name+" 원정 준비"; mapDescription.text=location.Description+"\n1라운드: "+location.Minion+" × 2\n2라운드: "+location.Minion+" × 3";
+            mapTitle.text=location.Name+" 원정 준비"; mapDescription.text=location.Description+"\n"+location.Strategy+"\n1라운드: "+EnemyRoster.Lineup(location.Id,2)+"\n2라운드: "+EnemyRoster.Lineup(location.Id,3);
             bossName.text="3라운드 · "+location.Boss;
             for(int i=0;i<3;i++) mapButtons[i].image.color=i==(int)SelectedMap ? Palette.Gold : Palette.Moon;
             UpdateCards();

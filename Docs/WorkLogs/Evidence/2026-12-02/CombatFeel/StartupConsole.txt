@@ -1,0 +1,3 @@
+Failed to handle /api/exec request: Cannot access a disposed object.
+Pipeline: unhandled error serving POST /api/exec: System.ObjectDisposedException: Cannot access a disposed object.
+Unity AI service log: NoSubscription (not a game C# or shader compile error).

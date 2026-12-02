@@ -1,0 +1,3 @@
+impact: PASS: 1818 impact delivery assertions across 68 scenarios; no early HP/support, independent recipients, idempotent contacts, exact final rules, lethal chains.
+skills: PASS: 587 independent skill assertions; 18 painters before/after normal actions, fifty cost with charge effects, repeated use, insufficient/dead/enemy rejection, last-action opportunity, end turn and lethal completion.
+trails: PASS: 195 health trail assertions; hold, smooth convergence, retargeting, healing, pause, reset and frame-rate independence.

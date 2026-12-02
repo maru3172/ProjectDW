@@ -1,0 +1,3 @@
+result: PASS: final ready aura and three formation strategy panels
+checks: 7
+rows: [{"map":"안개숲","text":"달빛과 안개가 감싼 숲\n가시 반격 전조 · 100% 폭발로 해제\n1라운드: 안개 잉크풀 × 2\n2라운드: 안개 잉크풀 × 3","overflow":false},{"map":"설원","text":"눈 덮인 능선과 얼음 계곡\n얼음 갑옷 · 정확 타격과 폭발로 돌파\n1라운드: 서리 잉크방울 × 2\n2라운드: 서리 잉크방울 × 3","overflow":false},{"map":"마을","text":"잉크에 물든 마을 광장\n경종 지원자 우선 처치 · 적 공격 +2 해제\n1라운드: 골목 잉크도깨비 × 2\n2라운드: 골목 잉크도깨비 × 3","overflow":false}]

@@ -1,0 +1,1 @@
+{ result = PASS: Good/critical contacts, five motion profiles, nine regional creatures and wet flow, checks = 34, samples = System.Collections.Generic.List`1[System.Object], poses = System.Collections.Generic.List`1[System.Object] }

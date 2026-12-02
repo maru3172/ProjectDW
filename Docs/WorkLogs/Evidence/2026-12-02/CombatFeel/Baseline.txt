@@ -1,0 +1,4 @@
+captures: 3
+screen: {"width":784,"height":464}
+startFrame: 3976
+endFrame: 4235
