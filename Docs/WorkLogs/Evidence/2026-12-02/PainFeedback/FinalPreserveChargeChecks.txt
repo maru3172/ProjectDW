@@ -1,0 +1,4 @@
+result: PASS: proportion-preserving pain, Perfect, each chain rehit, passive seal and delivered shield
+checks: 65
+hits: 3
+evidence: ["Good actual contact, wincing, mouth, label and restore","Perfect actual contact, wincing, mouth, label and restore","three effects -> three fresh pain contacts; no Perfect label"]

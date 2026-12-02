@@ -38,6 +38,8 @@ namespace ProjectDW.UI
         readonly HealthDamageTrail[] shieldTrails={new HealthDamageTrail(),new HealthDamageTrail(),new HealthDamageTrail(),new HealthDamageTrail()};
         readonly TMP_Text[] allyEffectLabels = new TMP_Text[4];
         readonly float[] allyEffectAges = {2,2,2,2};
+        readonly TMP_Text[] passiveLabels=new TMP_Text[4];
+        readonly float[] passiveAges={1,1,1,1};
         readonly RectTransform[] stackBadges = new RectTransform[3];
         readonly TMP_Text[] stackLabels = new TMP_Text[3];
         readonly UnityEngine.UI.Image[] stackSwatches = new UnityEngine.UI.Image[3];
@@ -151,6 +153,9 @@ namespace ProjectDW.UI
                 effect.rectTransform.sizeDelta=new Vector2(240,72);
                 effect.outlineColor=Palette.Ink; effect.outlineWidth=.18f;
                 effect.gameObject.SetActive(false); allyEffectLabels[i]=effect;
+                var passive=Label("Passive proc "+i,root,new Vector2(.5f,.5f),new Vector2(.5f,.5f),"패시브",17,Palette.Gold,TextAlignmentOptions.Center);
+                passive.rectTransform.sizeDelta=new Vector2(84,26);passive.outlineColor=Palette.Ink;passive.outlineWidth=.2f;
+                passive.raycastTarget=false;passive.gameObject.SetActive(false);passiveLabels[i]=passive;
             }
             attack=Button("Attack",root,new Vector2(.56f,.045f),new Vector2(.66f,.12f),"공격",Palette.Paper,controller.Proceed,out _);
             endTurn=Button("End player turn",root,new Vector2(.56f,.045f),new Vector2(.755f,.12f),"턴 종료 · Enter",Palette.Paper,controller.EndPlayerTurn,out var endTurnLabel); endTurnLabel.fontSize=20;
@@ -443,7 +448,6 @@ namespace ProjectDW.UI
             if(result.Source==AttackSource.Counter) effect=string.IsNullOrEmpty(effect) ? "반격" : "반격 · "+effect;
             if(result.Reaction!=null && !result.Reaction.IsPure)
                 effect+=(effect.Length>0 ? "\n" : "")+$"{Expeditions.ColorName(result.Reaction.BaseColor)}·{Expeditions.ColorName(result.Reaction.FinishColor)} 잔향";
-            if(!string.IsNullOrEmpty(result.PassiveTriggered)) effect+=(effect.Length>0 ? "\n" : "")+"패시브 · "+result.PassiveTriggered;
             if(result.Source==AttackSource.Skill) effect=controller.Model.Painters[result.ActorIndex].Definition.SkillName+"\n"+effect;
             if(includeRecipients && result.Splashes!=null && result.Splashes.Count>0)
             {
@@ -452,11 +456,16 @@ namespace ProjectDW.UI
             }
             ShowHit(result.TargetIndex,effect,result.Outgoing,result.Critical);
         }
-        public void ShowAllyImpact(AllyImpact ally,Color color)
+        public void ShowPassive(int painter)
+        {
+            if(painter<0 || painter>=passiveLabels.Length)return;
+            passiveAges[painter]=0;passiveLabels[painter].alpha=1;passiveLabels[painter].gameObject.SetActive(true);
+        }
+        public void ShowAllyImpact(AllyImpact ally,Color color,bool includeCharge=true)
         {
             string friendly=ally.Healing>0 ? $"회복 +{ally.Healing}" : "";
             if(ally.Shield>0) friendly+=(friendly.Length>0 ? "\n" : "")+$"<color=#9CDAF4>보호막 +{ally.Shield}</color>";
-            if(ally.Charge>0) friendly+=(friendly.Length>0 ? "\n" : "")+$"<color=#35D6C7>충전 +{ally.Charge}</color>";
+            if(includeCharge && ally.Charge>0) friendly+=(friendly.Length>0 ? "\n" : "")+$"<color=#35D6C7>충전 +{ally.Charge}</color>";
             if(friendly.Length>0) ShowAllyEffect(ally.PainterIndex,friendly,color);
         }
         public void ShowShieldAbsorption(int painter,int amount)
@@ -486,7 +495,7 @@ namespace ProjectDW.UI
         {
             spreadAge=0;
             var label=spreadLabels[splash.TargetIndex];
-            label.text=(critical ? "<b>크리티컬!</b>\n" : "")+(splash.Reaction!=null ? splash.Reaction.Recipe.Name+" 연쇄!" : "물감 번짐")+$"\n{splash.Damage} 피해";
+            label.text=(critical ? "<b>Perfect!</b>\n" : "")+(splash.Reaction!=null ? splash.Reaction.Recipe.Name+" 연쇄!" : "물감 번짐")+$"\n{splash.Damage} 피해";
             label.gameObject.SetActive(true);
         }
         void ShowAllyEffect(int index,string text,Color color)
@@ -500,7 +509,7 @@ namespace ProjectDW.UI
         {
             if(!impactLabel) return;
             impactTarget=target; impactAge=0;
-            impactLabel.text=(string.IsNullOrEmpty(effect) ? "" : effect+"\n")+(critical ? $"<b><size=112%><color=#F4D997>크리티컬! {damage} 피해</color></size></b>" : $"{damage} 피해");
+            impactLabel.text=(string.IsNullOrEmpty(effect) ? "" : effect+"\n")+(critical ? $"<b><size=112%><color=#F4D997>Perfect! {damage} 피해</color></size></b>" : $"{damage} 피해");
             impactLabel.gameObject.SetActive(true);
         }
         void LateUpdate()
@@ -554,6 +563,13 @@ namespace ProjectDW.UI
                 allyEffectLabels[i].rectTransform.anchoredPosition=Project(controller.Stage.PainterEffectPosition(i))+Vector2.up*(allyEffectAges[i]*20);
                 allyEffectLabels[i].alpha=1-Mathf.InverseLerp(.85f,1.25f,allyEffectAges[i]);
                 if(allyEffectAges[i]>=1.25f) allyEffectLabels[i].gameObject.SetActive(false);
+            }
+            for(int i=0;i<passiveLabels.Length;i++)if(passiveLabels[i].gameObject.activeSelf)
+            {
+                if(!controller.Paused)passiveAges[i]+=Time.unscaledDeltaTime;
+                passiveLabels[i].rectTransform.anchoredPosition=Project(controller.Stage.PainterEffectPosition(i))+Vector2.up*(54+passiveAges[i]*8);
+                passiveLabels[i].alpha=1-Mathf.InverseLerp(.25f,.62f,passiveAges[i]);
+                if(passiveAges[i]>=.62f || controller.Model.Finished || controller.Model.Phase==BattlePhase.Setup)passiveLabels[i].gameObject.SetActive(false);
             }
             for(int i=0;i<painterTargets.Length;i++)
             {

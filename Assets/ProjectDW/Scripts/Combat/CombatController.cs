@@ -222,7 +222,7 @@ namespace ProjectDW.Combat
             ActivePainterIndex=result.ActorIndex;
             ResolvedTurns++;
             AppliedPaint = result.Recipe;
-            LastJudgment=grade==TimingGrade.Perfect?"크리티컬 · 최대 위력 · 피해 +6":grade==TimingGrade.Good?"타이밍 성공 · 피해 +3":"타이밍을 놓쳤어요 · 기본 효과 발동";
+            LastJudgment=grade==TimingGrade.Perfect?"Perfect! · 최대 위력 · 피해 +6":grade==TimingGrade.Good?"타이밍 성공 · 피해 +3":"타이밍을 놓쳤어요 · 기본 효과 발동";
             LastMessage=$"{Model.Painters[result.ActorIndex].Name} · "+(result.Recipe != null ? $"{result.Recipe.Name} 발동 · " : $"{Expeditions.ColorName(result.Actor)} {Model.Target.PaintPercent:0}% · ")+$"{result.Outgoing} 피해"+
                 (result.BrokeGuard?" · 방어 파괴":"")+
                 (result.Healed>0?$" · 체력 {result.Healed} 회복":"");
@@ -236,8 +236,14 @@ namespace ProjectDW.Combat
             if(!impacts.ApplyTarget(0)) return;
             if(armor>0 && Model.Enemies[result.TargetIndex].IceArmor==0) stage.ShowEnemyArmorBreak(result.TargetIndex);
             var first=result.Steps.Count>0 ? result.Steps[0] : result;
-            foreach(var ally in first.Allies) impacts.ApplyAlly(0,ally.PainterIndex);
-            hud.ShowImpact(first,false); PlayImpact(first); Refresh();
+            foreach(var ally in first.Allies) if(impacts.ApplyAlly(0,ally.PainterIndex) && !string.IsNullOrEmpty(first.PassiveTriggered))
+            {stage.ShowAllyEffect(first,ally.PainterIndex);hud.ShowAllyImpact(ally,Palette.PigmentColor(first.Actor),false);}
+            hud.ShowImpact(first,false); ShowPassive(first); PlayImpact(first); Refresh();
+        }
+        void ShowPassive(TurnResult result)
+        {
+            if(string.IsNullOrEmpty(result.PassiveTriggered))return;
+            stage.ShowPassive(result);hud.ShowPassive(result.ActorIndex);
         }
         IEnumerator PresentEffects(TurnResult result,CombatImpactPlayback impacts)
         {
@@ -261,7 +267,7 @@ namespace ProjectDW.Combat
                     if(armor>0 && Model.Enemies[step.TargetIndex].IceArmor==0) stage.ShowEnemyArmorBreak(step.TargetIndex);
                     hiddenTargets.Add(step.TargetIndex);
                     stage.SetStackHidden(step.TargetIndex,true);
-                    hud.ShowImpact(step,false); PlayImpact(step); Refresh();
+                    hud.ShowImpact(step,false); ShowPassive(step); PlayImpact(step); Refresh();
                 }
                 void SplashImpact(int splash)
                 {

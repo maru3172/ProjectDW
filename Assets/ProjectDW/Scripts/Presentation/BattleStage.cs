@@ -469,6 +469,21 @@ namespace ProjectDW.Presentation
             }
         }
 
+        void CreateHurtExpression(Transform art)
+        {
+            if(!art || art.Find("Hurt expression"))return;
+            var center=Vector3.zero;int count=0;
+            foreach(var part in art.GetComponentsInChildren<Transform>(true))
+                if(part.name=="Eye" || part.name=="Creature eye" || part.name=="Amber eye")
+                {center+=art.InverseTransformPoint(part.position);count++;}
+            if(count==0)return;
+            center/=count;
+            var expression=Root("Hurt expression",art,center+new Vector3(0,-.14f,-.045f));
+            Ellipse("Pained open mouth",expression,Vector3.zero,new Vector2(.065f,.09f),Palette.Ink,12);
+            Ellipse("Pained lower lip",expression,new Vector3(0,-.04f,-.006f),new Vector2(.04f,.018f),Palette.Wine,10);
+            expression.gameObject.SetActive(false);
+        }
+
         public void SetEncounter(CombatModel model)
         {
             if(!world || enemyRoots.Count == 0) return;
@@ -518,6 +533,7 @@ namespace ProjectDW.Presentation
                 }
                 root.localPosition=model.IsBossRound ? new Vector3(3.7f,0,.2f) : new Vector3(2.2f+i*1.9f,0,.7f+(i%2)*.45f);
                 root.localScale=Vector3.one;
+                CreateHurtExpression(model.IsBossRound ? bossBody : root.Find("Encounter appearance"));
                 foreach(var child in root.GetComponentsInChildren<Transform>(true)) if(child.name=="Paint on inkbeast") child.gameObject.SetActive(false);
                 if(!model.IsBossRound)
                 {
@@ -796,8 +812,8 @@ namespace ProjectDW.Presentation
             readiness=Mathf.Clamp01(readiness);
             Vector3 scale=Vector3.one, offset=Vector3.zero;
             float angle=0;
-            if(intent.Guard) { scale=new Vector3(1.13f,.64f,1); offset=new Vector3(.16f,-.02f,0); }
-            else if(intent.Charge) { scale=new Vector3(1.1f,.72f,1); offset=new Vector3(.34f,0,0); angle=7; }
+            if(intent.Guard) { scale=Vector3.one; offset=new Vector3(.16f,-.08f,0); angle=-4; }
+            else if(intent.Charge) { scale=Vector3.one; offset=new Vector3(.34f,-.06f,0); angle=7; }
             else if(intent.Ranged) { scale=new Vector3(.97f,1.08f,1); offset=new Vector3(.08f,.05f,0); angle=-4; }
             else { scale=new Vector3(.96f,1.06f,1); offset=new Vector3(.12f,.08f,0); angle=-12; }
             bossBody.localPosition=new Vector3(0,.05f,0)+offset*readiness+Vector3.up*(pulse*.018f);
@@ -1007,6 +1023,7 @@ namespace ProjectDW.Presentation
                     Polygon("Ribbon",doll,new Vector3(0,0,-.12f),Palette.Wine,new Vector2(-.25f,1.44f),new Vector2(.24f,1.44f),new Vector2(0,1.65f));
                 }
                 CreateAllyEffects(hero,i);
+                CreateHurtExpression(doll);
             }
         }
         void CreateAllyEffects(Transform hero,int index)
@@ -1074,9 +1091,14 @@ namespace ProjectDW.Presentation
                 feedback?.Kick(heroes[painter].GetChild(1),1.1f,-1);
             }
         }
+        public void ShowPassive(TurnResult result)
+        {
+            if(string.IsNullOrEmpty(result.PassiveTriggered) || result.ActorIndex<0 || result.ActorIndex>=heroes.Count)return;
+            feedback?.EmitPassive(heroes[result.ActorIndex],Palette.PigmentColor(result.Actor));
+        }
         public void ShowAllyEffect(TurnResult result,int onlyPainter=-1)
         {
-            if(result.Reaction==null && result.Source!=AttackSource.Skill) return;
+            if(result.Reaction==null && result.Source!=AttackSource.Skill && string.IsNullOrEmpty(result.PassiveTriggered)) return;
             if(result.Allies==null) return;
             float fullness=(float)(result.Reaction?.Fullness ?? Math.Min(1,result.IncomingPercent/100));
             bool pure=result.Reaction?.IsPure ?? false;
@@ -1084,7 +1106,7 @@ namespace ProjectDW.Presentation
             {
                 if(ally.PainterIndex<0 || ally.PainterIndex>=allyEffects.Count || onlyPainter>=0 && ally.PainterIndex!=onlyPainter) continue;
                 var effect=allyEffects[ally.PainterIndex];
-                if(ally.Charge>0)
+                if(ally.Charge>0 && (result.Reaction!=null || result.Source==AttackSource.Skill))
                     feedback?.Emit(ImpactShape.Charge,heroes[ally.PainterIndex].position+new Vector3(0,1.1f,-.45f),Palette.SkillResource,.68f);
                 if(ally.Healing>0)
                 {
@@ -1226,7 +1248,7 @@ namespace ProjectDW.Presentation
                 if(!encounter.Enemies[i].Alive && !presentedDefeats.Contains(encounter.Enemies[i]))
                 {
                     var art=EnemyArt(enemyRoots[i]);
-                    if(art) {art.localScale=new Vector3(1.1f,.82f,1);art.localRotation=Quaternion.Euler(0,0,-9);}
+                    if(art) {art.localScale=Vector3.one;art.localRotation=Quaternion.Euler(0,0,-9);}
                 }
             if(Application.isPlaying && feedback!=null)
             {
@@ -1243,7 +1265,7 @@ namespace ProjectDW.Presentation
         {
             attacker = painterIndex>=0 ? painterIndex : encounter?.DefenderIndex ?? 0;
             if (cueSpark) cueSpark.sharedMaterial = Mat(Palette.Gold);
-            if (enemy && intent.Guard) enemy.localScale = new Vector3(1.08f, .76f, 1);
+            if (enemy && intent.Guard) enemy.localScale = Vector3.one;
             PosePlayerSwing(0, false);
         }
 
@@ -1465,8 +1487,8 @@ namespace ProjectDW.Presentation
                 enemy.localPosition = Vector3.Lerp(anticipation, strikePosition, strike * strike);
                 if(encounter?.ActingEnemy.Species==EnemySpecies.ThornHopper && !intent.Guard)enemy.localPosition+=Vector3.up*(.25f*Mathf.Sin(strike*Mathf.PI));
                 if(encounter?.ActingEnemy.Species==EnemySpecies.RoofRunner && !inkShot)enemy.localRotation=Quaternion.Euler(0,0,-9*strike);
-                var crouch = Vector3.Lerp(Vector3.one, new Vector3(1.11f, .7f, 1), windup);
-                enemy.localScale = Vector3.Lerp(crouch, Vector3.one, intent.Guard ? 0 : strike);
+                enemy.localScale = Vector3.one;
+                enemy.localPosition+=Vector3.down*(.07f*windup*(1-strike));
                 if(boss)
                 {
                     PoseBossTell(intent,intent.Guard ? 1 : Mathf.Lerp(1,0,Mathf.SmoothStep(0,1,strike)),tellTime);
@@ -1577,8 +1599,8 @@ namespace ProjectDW.Presentation
                 for(int i=0;i<falling.Count;i++)
                 {
                     falling[i].localPosition=positions[i]+new Vector3(.12f*buckle,-.12f*buckle,0);
-                    falling[i].localScale=Vector3.Scale(scales[i],new Vector3(1+.18f*buckle,1-.6f*buckle,1))*(1-vanish);
-                    falling[i].localRotation=Quaternion.Euler(0,0,-12*buckle);
+                    falling[i].localScale=scales[i]*(1-vanish);
+                    falling[i].localRotation=Quaternion.Euler(0,0,-25*buckle);
                 }
             });
             foreach(var body in falling) {body.gameObject.SetActive(false);body.localRotation=Quaternion.identity;}

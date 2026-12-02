@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace ProjectDW.Presentation
 {
-    internal enum ImpactShape { Strike, Skill, Blast, Flame, Scorch, Roots, Snare, Fracture, Bloom, Drain, Ward, Wave, Pierce, Charge, Hurt, Block, Parry, Shatter, Defeat, Counter }
+    internal enum ImpactShape { Strike, Skill, Blast, Flame, Scorch, Roots, Snare, Fracture, Bloom, Drain, Ward, Wave, Pierce, Charge, Hurt, Block, Parry, Shatter, Defeat, Counter, Passive }
     internal enum ImpactMotion { Hit, Critical, Counter, Block, Parry }
 
     // One dynamic mesh per event, with a fixed pool. Feedback never changes game time or input.
@@ -67,6 +67,9 @@ namespace ProjectDW.Presentation
             public Quaternion Rotation;
             public float Age,Power,Direction,Hold;
             public ImpactMotion Motion;
+            public Transform FaceTarget,Expression;
+            public Transform[] Eyes=Array.Empty<Transform>();
+            public Vector3[] EyeScales=Array.Empty<Vector3>();
         }
         readonly Transform root;
         readonly Camera camera;
@@ -102,13 +105,19 @@ namespace ProjectDW.Presentation
             if(canvas==null) canvas=bursts[next++%bursts.Length];
             canvas.Age=0; canvas.Life=shape==ImpactShape.Strike ? .34f : shape==ImpactShape.Skill ? .48f : shape==ImpactShape.Defeat ? .72f : .62f;
             canvas.Shape=shape; canvas.Color=color; canvas.Power=power;
-            canvas.Critical=false;lastEmitted=canvas;
+            canvas.Critical=false;canvas.Follow=null;lastEmitted=canvas;
             canvas.Seed=++serial;
             canvas.Root.position=position; canvas.Root.rotation=camera.transform.rotation; canvas.Root.gameObject.SetActive(true);
             Draw(canvas);
         }
         public void EmitCritical(ImpactShape shape,Vector3 position,Color color,float power)
         {Emit(shape,position,color,power);lastEmitted.Critical=true;Draw(lastEmitted);}
+        public void EmitPassive(Transform actor,Color color)
+        {
+            if(!actor)return;
+            Emit(ImpactShape.Passive,actor.position+new Vector3(-.52f,1.75f,-.62f),color,.85f);
+            lastEmitted.Follow=actor;
+        }
         public void SetReady(int index,Transform hero,bool active)
         {
             if(index<0 || index>=ready.Length) return;
@@ -138,9 +147,19 @@ namespace ProjectDW.Presentation
             if(recoil==null) foreach(var item in recoils) if(!item.Target) {recoil=item;break;}
             if(recoil==null) return;
             if(!recoil.Target) {recoil.Target=target;recoil.Position=target.localPosition;recoil.Scale=target.localScale;recoil.Rotation=target.localRotation;}
+            if(recoil.FaceTarget!=target)
+            {
+                recoil.FaceTarget=target;recoil.Expression=target.Find("Hurt expression");
+                var eyes=new List<Transform>();
+                foreach(var part in target.GetComponentsInChildren<Transform>(true))
+                    if(part.name=="Eye" || part.name=="Creature eye" || part.name=="Ink pupil" || part.name=="Amber eye")eyes.Add(part);
+                recoil.Eyes=eyes.ToArray();recoil.EyeScales=new Vector3[eyes.Count];
+                for(int i=0;i<eyes.Count;i++)recoil.EyeScales[i]=eyes[i].localScale;
+            }
             recoil.Power=power; recoil.Direction=direction; recoil.Age=0;
             recoil.Motion=motion;
-            recoil.Hold=Mathf.Lerp(.018f,.045f,Mathf.InverseLerp(.6f,1.8f,power));
+            bool hurt=motion==ImpactMotion.Hit || motion==ImpactMotion.Critical;
+            recoil.Hold=hurt ? Mathf.Lerp(.075f,.115f,Mathf.InverseLerp(.6f,1.8f,power)) : Mathf.Lerp(.018f,.045f,Mathf.InverseLerp(.6f,1.8f,power));
             Pose(recoil,1);
         }
         public void Tick(float delta)
@@ -150,6 +169,7 @@ namespace ProjectDW.Presentation
             {
                 canvas.Age+=delta;
                 if(canvas.Age>=canvas.Life) {canvas.Root.gameObject.SetActive(false);continue;}
+                if(canvas.Shape==ImpactShape.Passive && canvas.Follow)canvas.Root.position=canvas.Follow.position+new Vector3(-.52f,1.75f,-.62f);
                 Draw(canvas);
             }
             foreach(var canvas in ready) if(canvas.Root.gameObject.activeSelf)
@@ -183,8 +203,9 @@ namespace ProjectDW.Presentation
             }
             foreach(var recoil in recoils) if(recoil.Target)
             {
-                recoil.Age+=delta;float t=Mathf.Clamp01((recoil.Age-recoil.Hold)/.24f);
-                float pulse=recoil.Age<recoil.Hold ? 1 : Mathf.Cos(t*8)*Mathf.Exp(-t*5);
+                bool hurt=recoil.Motion==ImpactMotion.Hit || recoil.Motion==ImpactMotion.Critical;
+                recoil.Age+=delta;float t=Mathf.Clamp01((recoil.Age-recoil.Hold)/(hurt ? .27f : .24f));
+                float pulse=recoil.Age<recoil.Hold ? 1 : hurt ? (1-t)*(1-t) : Mathf.Cos(t*8)*Mathf.Exp(-t*5);
                 Pose(recoil,pulse);
                 if(t>=1) Restore(recoil);
             }
@@ -192,32 +213,43 @@ namespace ProjectDW.Presentation
         static void Pose(Recoil recoil,float pulse)
         {
             var target=recoil.Target;
+            PoseFace(recoil,recoil.Motion==ImpactMotion.Block || recoil.Motion==ImpactMotion.Parry ? 0 : Mathf.Clamp01(pulse));
             if(recoil.Motion==ImpactMotion.Block)
             {
                 target.localPosition=recoil.Position+Vector3.right*(recoil.Direction*recoil.Power*.12f*pulse);
-                target.localScale=Vector3.Scale(recoil.Scale,new Vector3(1+recoil.Power*.12f*pulse,1-recoil.Power*.1f*pulse,1));
+                target.localScale=recoil.Scale;
                 target.localRotation=recoil.Rotation*Quaternion.Euler(0,0,-recoil.Direction*recoil.Power*4*pulse);
                 return;
             }
             if(recoil.Motion==ImpactMotion.Parry)
             {
                 target.localPosition=recoil.Position+new Vector3(-recoil.Direction*recoil.Power*.15f*pulse,recoil.Power*.05f*pulse,0);
-                target.localScale=Vector3.Scale(recoil.Scale,new Vector3(1-recoil.Power*.06f*pulse,1+recoil.Power*.08f*pulse,1));
+                target.localScale=recoil.Scale;
                 target.localRotation=recoil.Rotation*Quaternion.Euler(0,0,recoil.Direction*recoil.Power*14*pulse);
                 return;
             }
             if(recoil.Motion==ImpactMotion.Counter)
             {
                 target.localPosition=recoil.Position+new Vector3(recoil.Direction*recoil.Power*.3f*pulse,recoil.Power*.12f*pulse,0);
-                target.localScale=Vector3.Scale(recoil.Scale,new Vector3(1-recoil.Power*.08f*pulse,1+recoil.Power*.12f*pulse,1));
+                target.localScale=recoil.Scale;
                 target.localRotation=recoil.Rotation*Quaternion.Euler(0,0,-recoil.Direction*recoil.Power*18*pulse);
                 return;
             }
-            target.localPosition=recoil.Position+new Vector3(recoil.Direction*recoil.Power*.24f*pulse,recoil.Power*.065f*pulse,0);
-            target.localScale=Vector3.Scale(recoil.Scale,new Vector3(1+recoil.Power*.13f*pulse,1-recoil.Power*.18f*pulse,1));
-            target.localRotation=recoil.Rotation*Quaternion.Euler(0,0,-recoil.Direction*recoil.Power*13*pulse);
-            if(recoil.Motion==ImpactMotion.Critical)
-                target.localPosition+=new Vector3(recoil.Direction*.09f,.045f,0)*recoil.Power*pulse;
+            bool heavy=recoil.Motion==ImpactMotion.Critical;
+            float shudder=Mathf.Sin(recoil.Age*85)*.025f*pulse;
+            target.localPosition=recoil.Position+new Vector3(recoil.Direction*(recoil.Power*(heavy ? .33f : .24f)*pulse+shudder),-.055f*recoil.Power*pulse,0);
+            target.localScale=recoil.Scale;
+            target.localRotation=recoil.Rotation*Quaternion.Euler(0,0,-recoil.Direction*(Mathf.Min(recoil.Power,2)*(heavy ? 6 : 4.5f)*pulse+shudder*45));
+        }
+        static void PoseFace(Recoil recoil,float pain)
+        {
+            for(int i=0;i<recoil.Eyes.Length;i++)if(recoil.Eyes[i])
+                recoil.Eyes[i].localScale=Vector3.Scale(recoil.EyeScales[i],new Vector3(1,1-.6f*pain,1));
+            if(recoil.Expression)
+            {
+                recoil.Expression.gameObject.SetActive(pain>.12f);
+                recoil.Expression.localScale=Vector3.one*Mathf.Clamp01(pain*2);
+            }
         }
         static float Noise(int seed) => Mathf.Repeat(Mathf.Sin(seed*12.9898f+78.233f)*43758.55f,1);
         void Draw(Canvas c)
@@ -234,6 +266,20 @@ namespace ProjectDW.Presentation
             bool piercing=c.Shape==ImpactShape.Pierce || c.Shape==ImpactShape.Fracture;
             bool dying=c.Shape==ImpactShape.Defeat;
             void Stamp(Vector2 p,Vector2 scale,float rotation,int cell,Color tint)=>c.Stamp(p*size,scale*size,rotation,cell,tint);
+            if(c.Shape==ImpactShape.Passive)
+            {
+                // A brief gold paint seal belongs to the actor, distinct from the teal ready aura.
+                float seal=Mathf.Sin(Mathf.Min(1,t*3)*Mathf.PI*.5f)*(1-t*.35f);
+                Stamp(Vector2.zero,Vector2.one*(.61f*seal),tilt,12,Palette.Alpha(Palette.Ink,fade*.9f));
+                Stamp(Vector2.zero,Vector2.one*(.5f*seal),tilt,12,Palette.Alpha(Palette.Gold,fade));
+                Stamp(Vector2.zero,new Vector2(.15f,.3f)*seal,-25,9,Palette.Alpha(c.Color,fade));
+                for(int i=0;i<5;i++)
+                {
+                    float a=i*2.4f+t*1.3f,r=.18f+pop*.29f;
+                    Stamp(new Vector2(Mathf.Cos(a),Mathf.Sin(a))*r,new Vector2(.075f,.17f)*(1-t*.6f),a*Mathf.Rad2Deg-90,8+i%4,Palette.Alpha(Palette.Gold,fade));
+                }
+                c.Upload();return;
+            }
             // The contact is a dense wet blot, followed by uneven bristle fans and ballistic drops.
             if(!guard)
             {
@@ -300,6 +346,7 @@ namespace ProjectDW.Presentation
         }
         static void Restore(Recoil recoil)
         {
+            PoseFace(recoil,0);
             if(recoil.Target) {recoil.Target.localPosition=recoil.Position;recoil.Target.localScale=recoil.Scale;recoil.Target.localRotation=recoil.Rotation;}
             recoil.Target=null;
         }

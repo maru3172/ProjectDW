@@ -1,0 +1,4 @@
+result: PASS: pain poses and faces at actual contacts, Perfect wording, three reactions and overlapping rehit restore
+checks: 46
+hits: 3
+evidence: ["Good actual contact, wincing, mouth, label and restore","Perfect actual contact, wincing, mouth, label and restore","three effects -> three fresh pain contacts; no Perfect label"]
