@@ -1,0 +1,3 @@
+result: PASS: three actual multicolor effects each use their own ratios, size and hurt; 100 percent first and overflow last
+checks: 21
+hits: 3

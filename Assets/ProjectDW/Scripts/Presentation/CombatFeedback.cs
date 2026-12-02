@@ -1,9 +1,44 @@
 using System;
 using System.Collections.Generic;
+using ProjectDW.Combat;
 using UnityEngine;
 
 namespace ProjectDW.Presentation
 {
+    public readonly struct ReactionFeedbackProfile
+    {
+        public readonly float Scale,Density,Depth,Speed,Recoil,Life,Sound,BaseShare,Concentration;
+        public readonly int Droplets;
+        public readonly bool Pure;
+        public ReactionFeedbackProfile(MixReaction reaction)
+        {
+            if(reaction==null)throw new ArgumentNullException(nameof(reaction));
+            float fullness=Mathf.Clamp01((float)reaction.Fullness);
+            Pure=reaction.IsPure;BaseShare=Pure ? 1 : Mathf.Clamp01((float)reaction.BaseRatio);
+            float cohesion=Pure ? 1 : Mathf.Abs(BaseShare*2-1);
+            // Full-gauge chains keep normalized ratios: concentration means the leading pigment's share.
+            Concentration=fullness*(Pure ? 1 : Mathf.Max(BaseShare,1-BaseShare));
+            var recipe=reaction.Recipe;
+            float budget=Mathf.Max(1,recipe.Damage+recipe.Healing+recipe.Shield*.8f+(recipe.StopsCharge ? 10 : 0));
+            float output=(reaction.Damage+reaction.Healing+reaction.Shield*.8f+(float)reaction.PrimaryControl*10)/budget;
+            float potency=Mathf.Clamp01(output/1.5f);
+            Scale=Mathf.Clamp(1.18f+.52f*Mathf.Sqrt(Concentration)+.1f*potency+.08f*cohesion+(Pure ? .28f : 0),1.28f,2.15f);
+            Density=Mathf.Clamp(.3f+.6f*Concentration+.1f*cohesion+(Pure ? .15f : 0),.4f,1.25f);
+            Depth=Mathf.Clamp01(.25f+.55f*Concentration+.15f*cohesion+(Pure ? .1f : 0));
+            Speed=.8f+.3f*Concentration+(Pure ? .1f : 0);
+            Recoil=.95f+.55f*Concentration+.22f*potency+(Pure ? .18f : 0);
+            Life=.5f+.14f*Concentration+(Pure ? .06f : 0);
+            Sound=Mathf.Clamp01(.55f+.35f*Concentration+(Pure ? .1f : 0));
+            Droplets=Mathf.RoundToInt(12+16*Concentration+4*cohesion+(Pure ? 6 : 0));
+        }
+        public Color Tint(Color pigment)
+        {
+            var wet=Color.Lerp(Palette.Paper,pigment,.58f+.42f*Depth);
+            return Color.Lerp(wet,Palette.Ink,.09f*Depth);
+        }
+        public static float SupportScale(int amount,bool pure)
+            =>(.55f+.5f*Mathf.Sqrt(Mathf.Clamp01(amount/20f)))*(pure ? 1.08f : 1);
+    }
     internal enum ImpactShape { Strike, Skill, Blast, Flame, Scorch, Roots, Snare, Fracture, Bloom, Drain, Ward, Wave, Pierce, Charge, Hurt, Block, Parry, Shatter, Defeat, Counter, Passive }
     internal enum ImpactMotion { Hit, Critical, Counter, Block, Parry }
 
@@ -23,6 +58,10 @@ namespace ProjectDW.Presentation
             public ImpactShape Shape;
             public int Seed;
             public bool Critical;
+            public bool HasMix,Pure;
+            public float Density=1,Speed=1,BaseShare=1;
+            public int Droplets;
+            public Color BaseTint,FinishTint;
             public void Clear() { Vertices.Clear(); Colors.Clear(); UVs.Clear(); Triangles.Clear(); }
             public void Upload() { Mesh.Clear(); Mesh.SetVertices(Vertices); Mesh.SetColors(Colors); Mesh.SetUVs(0,UVs); Mesh.SetTriangles(Triangles,0); Mesh.RecalculateBounds(); }
             public void Quad(Vector2 a,Vector2 b,Vector2 c,Vector2 d,Color color)
@@ -105,13 +144,24 @@ namespace ProjectDW.Presentation
             if(canvas==null) canvas=bursts[next++%bursts.Length];
             canvas.Age=0; canvas.Life=shape==ImpactShape.Strike ? .34f : shape==ImpactShape.Skill ? .48f : shape==ImpactShape.Defeat ? .72f : .62f;
             canvas.Shape=shape; canvas.Color=color; canvas.Power=power;
-            canvas.Critical=false;canvas.Follow=null;lastEmitted=canvas;
+            canvas.Critical=false;canvas.Follow=null;canvas.HasMix=false;canvas.Pure=false;canvas.Density=canvas.Speed=1;lastEmitted=canvas;
             canvas.Seed=++serial;
             canvas.Root.position=position; canvas.Root.rotation=camera.transform.rotation; canvas.Root.gameObject.SetActive(true);
             Draw(canvas);
         }
         public void EmitCritical(ImpactShape shape,Vector3 position,Color color,float power)
         {Emit(shape,position,color,power);lastEmitted.Critical=true;Draw(lastEmitted);}
+        public void EmitReaction(ImpactShape shape,Vector3 position,Color color,MixReaction reaction,float power,bool critical)
+        {
+            var profile=new ReactionFeedbackProfile(reaction);
+            Emit(shape,position,profile.Tint(color),power);
+            var canvas=lastEmitted;canvas.HasMix=true;canvas.Pure=profile.Pure;canvas.Critical=critical;
+            canvas.Density=profile.Density;canvas.Speed=profile.Speed;canvas.Life=profile.Life;
+            canvas.BaseShare=profile.BaseShare;canvas.Droplets=profile.Droplets;
+            canvas.BaseTint=profile.Tint(Palette.PigmentColor(reaction.BaseColor));
+            canvas.FinishTint=profile.Tint(Palette.PigmentColor(reaction.FinishColor));
+            Draw(canvas);
+        }
         public void EmitPassive(Transform actor,Color color)
         {
             if(!actor)return;
@@ -255,7 +305,7 @@ namespace ProjectDW.Presentation
         void Draw(Canvas c)
         {
             c.Clear();float t=Mathf.Clamp01(c.Age/c.Life),size=c.Power;
-            float pop=1-Mathf.Pow(1-Mathf.Clamp01(t*5),3),fade=Mathf.Pow(1-t,1.65f);
+            float pop=1-Mathf.Pow(1-Mathf.Clamp01(t*5*c.Speed),3),fade=Mathf.Pow(1-t,1.65f);
             Color color=Palette.Alpha(c.Color,fade),light=Palette.Alpha(Color.Lerp(c.Color,Palette.Paper,.18f),fade*.8f);
             int seed=c.Seed*97;float tilt=-22+Noise(seed)*44;
             bool normal=c.Shape==ImpactShape.Strike,skill=c.Shape==ImpactShape.Skill;
@@ -266,6 +316,7 @@ namespace ProjectDW.Presentation
             bool piercing=c.Shape==ImpactShape.Pierce || c.Shape==ImpactShape.Fracture;
             bool dying=c.Shape==ImpactShape.Defeat;
             void Stamp(Vector2 p,Vector2 scale,float rotation,int cell,Color tint)=>c.Stamp(p*size,scale*size,rotation,cell,tint);
+            Color PigmentTint(int index,int count) => !c.HasMix ? c.Color : c.Pure || index<Mathf.RoundToInt(count*c.BaseShare) ? c.BaseTint : c.FinishTint;
             if(c.Shape==ImpactShape.Passive)
             {
                 // A brief gold paint seal belongs to the actor, distinct from the teal ready aura.
@@ -283,15 +334,15 @@ namespace ProjectDW.Presentation
             // The contact is a dense wet blot, followed by uneven bristle fans and ballistic drops.
             if(!guard)
             {
-                int core=normal ? 1 : skill ? 2 : healing ? 2 : 3;
+                int core=c.Pure ? 4 : normal ? 1 : skill ? 2 : healing ? 2 : 3;
                 for(int i=0;i<core;i++)
                 {
                     float a=Noise(seed+i*13)*Mathf.PI*2;var point=new Vector2(Mathf.Cos(a),Mathf.Sin(a))*(i*.12f);
-                    float spread=(.55f+pop*.85f)*(1-t*.35f)*(i==0 ? 1 : .72f);
+                    float spread=(.55f+pop*.85f)*(1-t*.35f)*(i==0 ? 1 : .72f)*(.8f+.2f*c.Density);
                     int cell=healing ? 12+(seed+i)%4 : (seed+i)%4;
                     var ink=dying ? Color.Lerp(Palette.Ink,c.Color,.16f+i*.16f) : c.Color;
                     Stamp(point+new Vector2(.025f,-.025f),Vector2.one*spread*1.09f,tilt+i*73,cell,Palette.Alpha(Color.Lerp(ink,Palette.Ink,.35f),fade*.7f));
-                    Stamp(point,Vector2.one*spread,tilt+i*73,cell,Palette.Alpha(ink,Mathf.Min(1,fade*1.25f)));
+                    Stamp(point,Vector2.one*spread,tilt+i*73,cell,Palette.Alpha(ink,Mathf.Min(1,fade*(.75f+.5f*c.Density))));
                 }
             }
             int fans=normal ? 1 : skill ? 2 : guard ? 3 : 4;
@@ -310,14 +361,15 @@ namespace ProjectDW.Presentation
                 else if(c.Shape==ImpactShape.Parry){angle=-50+i*24;position=new Vector2(-.25f+pop*.65f,(i-1.5f)*.15f);scale=new Vector2(1.6f,.3f);cell=8+(seed+i)%4;}
                 else if(c.Shape==ImpactShape.Counter){angle=-28+i*12;position=new Vector2(pop*.4f,-.12f+pop*.25f);scale=new Vector2(2.1f,.38f);cell=8+(seed+i)%4;}
                 else if(dying){position.y-=t*.5f;scale*=.75f;}
-                Stamp(position,scale,angle,cell,i%2==0 ? color : light);
+                if(c.HasMix)scale.y*=.8f+.3f*c.Density;
+                Stamp(position,scale,angle,cell,c.HasMix && !guard ? Palette.Alpha(PigmentTint(i,fans),fade) : i%2==0 ? color : light);
             }
-            int count=normal ? 9 : skill ? 16 : guard ? 10 : 24;
+            int count=c.HasMix ? c.Droplets : normal ? 9 : skill ? 16 : guard ? 10 : 24;
             for(int i=0;i<count;i++)
             {
                 float n=Noise(seed+i*37+11),a=Noise(seed+i*71+3)*Mathf.PI*2;
                 var direction=new Vector2(Mathf.Cos(a),Mathf.Sin(a));float speed=.65f+n*.85f;
-                var point=direction*(.14f+pop*speed);point.y-=t*t*.75f;
+                var point=direction*(.14f+pop*speed*c.Speed);point.y-=t*t*.75f;
                 if(fire)point.y+=t*(.7f+n*.8f);
                 if(c.Shape==ImpactShape.Scorch){point.x*=.48f;point.y+=pop*.4f;}
                 if(c.Shape==ImpactShape.Pierce){point.x=.1f+pop*(.8f+n*.9f);point.y=direction.y*.4f-t*t*.3f;}
@@ -329,9 +381,9 @@ namespace ProjectDW.Presentation
                 if(c.Shape==ImpactShape.Parry){point.x=Mathf.Abs(point.x)*1.15f;point.y+=pop*.2f;}
                 if(c.Shape==ImpactShape.Counter){point.x=.2f+pop*(.6f+n);point.y=direction.y*.45f+pop*.3f;}
                 if(dying)point.y-=t*.5f;
-                float width=(.11f+n*.2f)*(1-t*.7f),stretch=1+(1-pop)*2.5f;
+                float width=(.11f+n*.2f)*(1-t*.7f)*(c.HasMix ? .8f+.3f*c.Density : 1),stretch=1+(1-pop)*2.5f;
                 var scale=new Vector2(width,width*(fire ? stretch*1.7f : stretch));
-                var tint=dying ? Palette.Alpha(Color.Lerp(Palette.Ink,c.Color,n*.65f),fade) : i%4==0 ? light : color;
+                var tint=c.HasMix ? Palette.Alpha(PigmentTint(i,count),fade) : dying ? Palette.Alpha(Color.Lerp(Palette.Ink,c.Color,n*.65f),fade) : i%4==0 ? light : color;
                 Stamp(point,scale,a*Mathf.Rad2Deg-90+i*17,8+(seed+i)%4,tint);
             }
             if(c.Critical)

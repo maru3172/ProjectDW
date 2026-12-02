@@ -1,0 +1,5 @@
+result: PASS: actual stage ratio profiles, rendered pigment counts, seven pure effects, bounds, support, unchanged charge and pool reset
+checks: 65
+contacts: 14
+screen: {"width":784,"height":464}
+sameShapeWidths: 4.54776859,5.99245644,7.84805965

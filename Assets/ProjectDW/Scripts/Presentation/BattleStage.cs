@@ -748,7 +748,9 @@ namespace ProjectDW.Presentation
             int index=enemyRoots.IndexOf(hitEnemy);
             bool lethal=onImpact!=null && index>=0 && encounter!=null && !encounter.Enemies[index].Alive;
             if(index>=0)lastHitColors[index]=color;
-            float power=(result.Reaction!=null ? 1.8f : 1.25f)*(result.Critical ? 1.22f : 1)*(lethal ? 1.16f : 1);
+            var profile=result.Reaction!=null ? new ReactionFeedbackProfile(result.Reaction) : default;
+            float multiplier=(result.Critical ? 1.22f : 1)*(lethal ? 1.16f : 1)*(overrideKind!=null ? .62f : 1);
+            float power=Mathf.Min(2.35f,(result.Reaction!=null ? profile.Scale : 1.25f)*multiplier);
             var shape=ReactionShape(kind);
             if(overrideKind==null && result.Recipe!=null)
             {
@@ -756,15 +758,19 @@ namespace ProjectDW.Presentation
                 else if(kind=="초록" && result.Recipe.StopsCharge)shape=ImpactShape.Snare;
                 else if((kind=="잔불" || kind=="주황") && result.Recipe.Burn>0 && !result.Recipe.Spreads)shape=ImpactShape.Scorch;
             }
-            if(result.Critical && overrideKind==null)feedback?.EmitCritical(shape,landing+Vector3.back*.6f,color,power);
+            if(result.Reaction!=null)feedback?.EmitReaction(shape,landing+Vector3.back*.6f,color,result.Reaction,power,result.Critical && overrideKind==null);
+            else if(result.Critical && overrideKind==null)feedback?.EmitCritical(shape,landing+Vector3.back*.6f,color,power);
             else feedback?.Emit(shape,landing+Vector3.back*.6f,color,power);
             if(overrideKind==null && result.Recipe?.Vulnerability>0 && shape!=ImpactShape.Fracture)
                 feedback?.Emit(ImpactShape.Fracture,landing+Vector3.back*.62f,Palette.PigmentColor(Pigment.Purple),power*.5f);
             bool heavyHit=result.Reaction!=null || result.Critical;
-            feedback?.KickAs(EnemyArt(hitEnemy),power,1,heavyHit ? ImpactMotion.Critical : ImpactMotion.Hit);
+            float hurtPower=result.Reaction!=null ? profile.Recoil*multiplier : power;
+            feedback?.KickAs(EnemyArt(hitEnemy),hurtPower,1,heavyHit ? ImpactMotion.Critical : ImpactMotion.Hit);
             yield return Animate(result.Reaction!=null ? .46f : .36f,t=>
             {
-                if(onImpact!=null && hitEnemy)hitEnemy.localPosition=home+Vector3.right*((heavyHit ? .75f : .5f)*Mathf.Sin(t*Mathf.PI)*Mathf.Exp(-t*2));
+                float push=heavyHit ? .75f : .5f;
+                if(result.Reaction!=null)push*=Mathf.Clamp(profile.Recoil/1.8f,.7f,1.15f);
+                if(onImpact!=null && hitEnemy)hitEnemy.localPosition=home+Vector3.right*(push*Mathf.Sin(t*Mathf.PI)*Mathf.Exp(-t*2));
             });
             if(onImpact!=null && hitEnemy)hitEnemy.localPosition=home;
         }
@@ -1110,7 +1116,7 @@ namespace ProjectDW.Presentation
                     feedback?.Emit(ImpactShape.Charge,heroes[ally.PainterIndex].position+new Vector3(0,1.1f,-.45f),Palette.SkillResource,.68f);
                 if(ally.Healing>0)
                 {
-                    feedback?.Emit(ImpactShape.Bloom,heroes[ally.PainterIndex].position+new Vector3(0,1,-.45f),Palette.MixColor(CombatModel.Recipes[3]),.75f);
+                    feedback?.Emit(ImpactShape.Bloom,heroes[ally.PainterIndex].position+new Vector3(0,1,-.45f),Palette.MixColor(CombatModel.Recipes[3]),ReactionFeedbackProfile.SupportScale(ally.Healing,pure));
                     effect.HealingPower=pure ? 1.3f : .45f+.7f*fullness;
                     for(int i=0;i<effect.Petals.Count;i++) effect.Petals[i].gameObject.SetActive(i<Mathf.Clamp(Mathf.CeilToInt(ally.Healing/2f),2,6));
                     for(int i=0;i<effect.Crosses.Count;i++) effect.Crosses[i].gameObject.SetActive(i<Mathf.Clamp(Mathf.CeilToInt(ally.Healing/4f),1,3));
@@ -1118,7 +1124,7 @@ namespace ProjectDW.Presentation
                 }
                 if(ally.Shield>0)
                 {
-                    feedback?.Emit(ImpactShape.Ward,heroes[ally.PainterIndex].position+new Vector3(0,1,-.45f),Palette.Shield,.78f);
+                    feedback?.Emit(ImpactShape.Ward,heroes[ally.PainterIndex].position+new Vector3(0,1,-.45f),Palette.Shield,ReactionFeedbackProfile.SupportScale(ally.Shield,pure));
                     effect.WardPower=pure ? 1.3f : .45f+.7f*fullness;
                     FillRing(effect.WardMesh,1,.98f,.965f-.13f*Mathf.Clamp01(ally.Shield/20f));
                     effect.WardAge=0; effect.Ward.gameObject.SetActive(true);
@@ -1393,14 +1399,16 @@ namespace ProjectDW.Presentation
             {
                 for(int i=0;i<droplets.Count;i++)
                 {
-                    var echo=result.Reaction.Echoes[i%result.Reaction.Echoes.Count];
-                    ColorEffect(droplets[i],PaintMat(Color.Lerp(Palette.Paper,Palette.PigmentColor(echo.Color),.25f)));
+                    int baseCount=Mathf.RoundToInt(droplets.Count*(float)result.Reaction.BaseRatio);
+                    var echo=result.Reaction.Echoes[i<baseCount ? 0 : 1];
+                    ColorEffect(droplets[i],PaintMat(new ReactionFeedbackProfile(result.Reaction).Tint(Palette.PigmentColor(echo.Color))));
                 }
                 yield return Animate(.18f,t=>
                 {
                     for(int i=0;i<droplets.Count;i++)
                     {
-                        var echo=result.Reaction.Echoes[i%result.Reaction.Echoes.Count];
+                        int baseCount=Mathf.RoundToInt(droplets.Count*(float)result.Reaction.BaseRatio);
+                        var echo=result.Reaction.Echoes[i<baseCount ? 0 : 1];
                         float power=(float)(echo.Power/CombatModel.BlendEchoStrength);
                         float a=i*2.4f;
                         droplets[i].position=landing+new Vector3(Mathf.Cos(a),Mathf.Sin(a),0)*(.2f+t*(.35f+.3f*power))+new Vector3(0,0,-.25f);

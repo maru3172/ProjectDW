@@ -501,7 +501,12 @@ namespace ProjectDW.Combat
             var clip=AudioClip.Create(label,samples.Length,1,rate,false);clip.SetData(samples,0);clips.Add(clip);return clip;
         }
         void PlayImpact(TurnResult result)
-        {Play(result.Reaction!=null ? burstHit : result.Source==AttackSource.Skill || result.Source==AttackSource.Counter ? skillHit : hit);if(result.Critical)Play(criticalHit);}
+        {
+            if(result.Reaction!=null)
+            {if(SoundEnabled && sfx && burstHit)sfx.PlayOneShot(burstHit,new ReactionFeedbackProfile(result.Reaction).Sound);}
+            else Play(result.Source==AttackSource.Skill || result.Source==AttackSource.Counter ? skillHit : hit);
+            if(result.Critical)Play(criticalHit);
+        }
         void Play(AudioClip clip) { if(SoundEnabled && sfx && clip) sfx.PlayOneShot(clip); }
         void OnDestroy()
         {

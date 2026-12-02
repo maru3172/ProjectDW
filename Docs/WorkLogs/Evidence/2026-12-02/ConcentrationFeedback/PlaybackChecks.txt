@@ -1,0 +1,3 @@
+result: PASS: delivered hits, lethal bursts/deaths, riposte, defense and regional HUD
+checks: 95
+cases: ["normal contact -> recoil -> paper collapse -> hidden","100 percent -> lethal first reaction -> passive text -> collapse, remaining chain cancelled","boss finishing contact and collapse before victory","live pre-telegraph -> attack -> separate riposte contact, shield 3 plus HP 2","Defense actual Controller enemy playback","ShieldBreak actual Controller enemy playback","ShieldAbsorb actual Controller enemy playback","BurnDeath actual Controller enemy playback","안개숲 three-enemy telegraph layout","설원 three-enemy telegraph layout","마을 three-enemy telegraph layout"]

@@ -1,0 +1,4 @@
+step,base,finish,basePercent,finishPercent,power,expectedPower,baseShare,pure
+1,Blue,Red,80,20,1.759769,1.759769,0.8,False
+2,Red,White,20,80,1.781991,1.781991,0.2,False
+3,White,Red,80,20,1.777547,1.777547,0.8,False
