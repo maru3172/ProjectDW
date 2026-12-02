@@ -1,6 +1,6 @@
 # 전투 연출 증거 보존 목록
 
-2026-12-02 Asia/Seoul, cad4b29 이후 작업 폴더. 이 파일 자체를 제외한 상대 경로·바이트·SHA256. 통과/실패/버전 범위는 [Results](Results.md), 실제 소스 귀속은 [SourceState](SourceState.csv). 생성이미지의 선택/기각과 이전 기하 버전도 보존한다. 원본 PNG는 Git LFS 대상이다.
+2026-12-02 Asia/Seoul. 구현3d14704·origin/main 반영. 이 파일 자체를 제외한 상대 경로·바이트·SHA256. [Results](Results.md), [커밋 전 소스 상태](SourceState.csv), [푸시](Push-Code.txt). 생성이미지 선택/기각과 실패 원문 보존.
 
 | 파일 | 바이트 | SHA256 |
 |---|---:|---|
@@ -126,6 +126,7 @@
 | [PlaybackChecks.txt](PlaybackChecks.txt) | 688 | 63A05E6EA59ADE831B7C0359187C4202044F23962AFD713F18D59892F592F116 |
 | [PlaybackFixtureCompileFailure.txt](PlaybackFixtureCompileFailure.txt) | 163 | 0783978CB020D95BD66C0F4B3D640DEEFE9E1DAA1A1BBFB9D385E8E66F312979 |
 | [PlaybackStartupFailure.txt](PlaybackStartupFailure.txt) | 489 | C868FCB793D16D9D85A04C2DB5408598B814FE22408BEFCF1A7B85DB3AFA9EFA |
+| [Push-Code.txt](Push-Code.txt) | 145 | 41C861B38416B9C0E3358511210F16D15D33BE17FB8BD4A29490417ECB3A6C0B |
 | [RecoilSamplingFailure.txt](RecoilSamplingFailure.txt) | 594 | 0243AC2EBB7ADBEAADC6AAADA1D0F80BD56A908172C38670FF42666DE79BDD3A |
 | [RegionalChecks-124.txt](RegionalChecks-124.txt) | 166 | AE50012750CC1F98FD5D13A5BFDD612A2B3AEAF2F4ECD130A8D7F5208C5A9C33 |
 | [RegionalChecks.err.txt](RegionalChecks.err.txt) | 0 | E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855 |
@@ -135,7 +136,7 @@
 | [RejectedAssets/PaintImpactAtlas-dry-v1.png](RejectedAssets/PaintImpactAtlas-dry-v1.png) | 1305649 | 5AD3E799255DDC8234E4D0E212F67BB9E3C7C15231DDD026796D8F4385A4A98D |
 | [RejectedAssets/PaintImpactAtlas-dry-v1.png.meta](RejectedAssets/PaintImpactAtlas-dry-v1.png.meta) | 2714 | 03E2C33CF0E33001011C815ACBFE77BF3B319DD5EC1CEA7401DC4B948EFDFD14 |
 | [RejectedAssets/WetAlphaEdit-noisy.png](RejectedAssets/WetAlphaEdit-noisy.png) | 1239950 | 4A40E462AE3BAD8018C3CB410AC60DF0D81F0F6A8CA7E021413F5B0830B99662 |
-| [Results.md](Results.md) | 15985 | 0331D707B620A507FF722C928D377FF38C8630FBEF81616785C65F0DBE319334 |
+| [Results.md](Results.md) | 16471 | 69E4A2020CB4D7FDA4E4CE9C367A521A632E30BA29C055859C8DC008A0853F3E |
 | [SnowAreaChecks.err.txt](SnowAreaChecks.err.txt) | 0 | E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855 |
 | [SnowAreaChecks.txt](SnowAreaChecks.txt) | 85 | 22E09B752D52F738741140929878462BBE521E05C371708FCFC95043A1E319B9 |
 | [SourceState.csv](SourceState.csv) | 2240 | 215C0464FF91929A4A54E162698B2C27587A19D97D43C10522071C021C28A80D |

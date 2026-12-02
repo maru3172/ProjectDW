@@ -1,6 +1,6 @@
 # 최신 젖은 물감·타격/피격·지역 몬스터 검증(2026-12-02)
 
-현재 버전: cad4b2906a817bee54b1aa812bd8c4678297deb0 이후 미커밋/미푸시. 환경 Windows Unity6000.6.10f1/URP17.6.0/uGUI2.6.0/Pipeline1.0.1,784×464. 아래 과거 기하/마른 atlas 기록과 최신 결과를 구분한다. [작업 기록](../../../2026-12-02_전투-임팩트와-지역별-공략.md), [증거 SHA256](Inventory.md).
+현재 구현 버전: 3d147049843e14b962525703a49bb9e0b19cfe5f, origin/main 원격 해시 일치 확인. 기준 UI는 cad4b29. 환경 Windows Unity6000.6.10f1/URP17.6.0/uGUI2.6.0/Pipeline1.0.1,784×464. 아래 과거 기하/마른 atlas 기록과 최신 결과를 구분한다. [작업 기록](../../../2026-12-02_전투-임팩트와-지역별-공략.md), [증거 SHA256](Inventory.md).
 
 | 최신 검사 | 실제 결과 | 범위·원본 |
 |---|---|---|
@@ -36,6 +36,8 @@
 - 새프로필전 [wet Controller162](WetPlaybackChecks.txt)/[모션34](CriticalSpeciesChecks.txt)는이력.최신167/37을우선한다.이전Pipeline응답실패/서버없음/80ms샘플실패/fixture오타는아래초기기록에보존.
 
 실제열어본최신화면: Wet-NormalContact/Blast/LayeredPaint, WetCritical-Good/Perfect, WetSpecies-Snowfield/Village, WetLive-BlockContact/ParryContact/PlayerCounter, WetEffect-HeavyHurt, Wet-ActedAndReady.물감덩어리/방울/종별실루엣과국소효과차이를AI가확인했다.자연플레이/사람타격감·눈부심·청감/장기밸런스/Windows Player는미검증.종화면fixture에직전피해텍스트의fade가남은경우가있어깨끗한실제자연원정전체화면으로일반화하지않는다.
+
+커밋 후 기록: [Push-Code](Push-Code.txt)에서 main 전송과 LFS139개17MB 업로드 성공. staged 공백 검사는 Unity 생성 meta 빈 필드와 보존한 실패 원문 stacktrace의 행끝 공백을 지적했다. 원문/메타 보존 때문에 수정하지 않았으며 기능 컴파일/런타임 성공과 별개다. 첫 unstaged diff 검사에 없었던 신규 파일 지적을 전체 무경고 통과로 기록하지 않는다.
 
 ## 최신 재현 순서
 
