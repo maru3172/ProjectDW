@@ -1,0 +1,2 @@
+supported: true
+messages: [{"message":"undeclared identifier 'SRGBToLinear'","severity":"Error","line":32}]

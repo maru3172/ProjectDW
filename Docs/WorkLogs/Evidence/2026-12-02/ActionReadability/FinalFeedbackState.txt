@@ -1,0 +1,4 @@
+shaderErrors: 0
+shield: 9CDAF4
+skill: 35D6C7
+sounds: [{"name":"Wet brush slap","duration":0.12,"peak":0.32,"rms":0.0607957952},{"name":"Critical wet paint crack","duration":0.25,"peak":0.32,"rms":0.0584614351},{"name":"Paint deflection tap","duration":0.14,"peak":0.256438464,"rms":0.0441822521},{"name":"Wet brush rebound","duration":0.16,"peak":0.32,"rms":0.0530634},{"name":"Concentrated pigment rupture","duration":0.29,"peak":0.32,"rms":0.0643298}]

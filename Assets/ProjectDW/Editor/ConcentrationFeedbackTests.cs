@@ -51,6 +51,22 @@ namespace ProjectDW.Editor
             Check(ReactionFeedbackProfile.SupportScale(2,false)<ReactionFeedbackProfile.SupportScale(16,false),"larger delivered support amounts create larger support splashes");
             Check(CombatModel.EvaluateReaction(Pigment.Red,40,Pigment.Blue,40)==null,"the visual feature does not trigger effects below a full gauge");
             var model=new CombatModel();Check(model.SetParty(new[]{3,0,6,9}) && model.StartBattle(),"prepare yellow delivery into red and blue");
+            float Distance(Color a,Color b)=>Vector3.Distance(new Vector3(a.r,a.g,a.b),new Vector3(b.r,b.g,b.b));
+            Check(Distance(Palette.MixPigments(Pigment.Red,.5f,Pigment.Yellow),Palette.PigmentColor(Pigment.Orange))<.0001,"red and yellow actually produce orange");
+            Check(Distance(Palette.MixPigments(Pigment.Yellow,.5f,Pigment.Blue),Palette.PigmentColor(Pigment.Green))<.0001,"yellow and blue actually produce green");
+            Check(Distance(Palette.MixPigments(Pigment.Red,.5f,Pigment.Blue),Palette.PigmentColor(Pigment.Purple))<.0001,"red and blue actually produce purple");
+            foreach(var recipe in CombatModel.Recipes)foreach(float share in new[]{0f,.1f,.3f,.5f,.7f,.9f,1f})
+            {
+                var color=Palette.MixPigments(recipe.First,share,recipe.Second);
+                Check(Distance(color,Palette.MixPigments(recipe.Second,1-share,recipe.First))<.0001,"reversing arrival order does not change the same mixture color");
+                Check(color.r>=0 && color.r<=1 && color.g>=0 && color.g<=1 && color.b>=0 && color.b<=1,"mixture channels are bounded");
+                if(share==0 || share==1)Check(Distance(color,Palette.PigmentColor(share==1 ? recipe.First : recipe.Second))<.0001,"a ratio endpoint matches its actual pigment");
+            }
+            var redDominant=Palette.MixPigments(Pigment.Red,.7f,Pigment.Blue);
+            Check(Distance(redDominant,Palette.PigmentColor(Pigment.Red))<Distance(redDominant,Palette.PigmentColor(Pigment.Blue)),"70 percent red remains red-dominant in a purple blend");
+            Color.RGBToHSV(new ReactionFeedbackProfile(red).Tint(Palette.ReactionColor(red)),out _,out float vividSaturation,out _);
+            Color.RGBToHSV(Palette.ReactionColor(red),out _,out float baseSaturation,out _);
+            Check(vividSaturation>baseSaturation,"reaction ink retains a clearer hue than the muted paper palette");
             typeof(EnemyState).GetProperty("Health").SetValue(model.Target,500);
             typeof(EnemyState).GetMethod("SetPaintLayers",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).Invoke(model.Target,new object[]{new[]{new PaintLayer(Pigment.Red,40),new PaintLayer(Pigment.Blue,30)}});
             Check(model.SelectPainter(0),"choose the yellow painter");

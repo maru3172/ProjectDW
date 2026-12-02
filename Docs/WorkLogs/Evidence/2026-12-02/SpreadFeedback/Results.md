@@ -1,5 +1,7 @@
 # 폭발에 함께 맞아 묻힘·조합 합산 비중 검증
 
+게시 추적 갱신(12/02 22시대): 구현 [8feac77b6f1c091df4e597a5a4ff5219afe6817a](https://github.com/maru3172/ProjectDW/commit/8feac77b6f1c091df4e597a5a4ff5219afe6817a)는 이전 실행에서 origin/main 푸시와 원격 해시 일치를 확인했다. [푸시 원문](Push-Code.txt), LFS54객체5.4MB. 후속 기록 쓰기만 당시 사용량 제한으로 중단되어 이번에 연결을 복구했다. 이후 명중/식별 후속은 [별도 결과](../ActionReadability/Results.md)와 구분한다.
+
 기준 e1fdf6c4261839b949bfd3b4e0964b889e64a212 이후 작업 폴더. Windows Unity6000.6.10f1/URP17.6.0/uGUI2.6.0/Pipeline1.0.1,784×464,2026-12-02 Asia/Seoul. [결정·수정 과정](../../../2026-12-02_전투-임팩트와-지역별-공략.md),[원본 목록/SHA256](Inventory.md),[소스 스냅샷](SourceState.csv).
 
 ## 최종 동작

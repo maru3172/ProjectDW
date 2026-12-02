@@ -60,8 +60,14 @@ namespace ProjectDW.Combat
         { Name = name; Description = description; Damage = damage; Guard = guard; Charge = charge; Ranged = ranged; }
     }
 
+    public sealed class StrikeImpact
+    {
+        public TurnResult Result { get; }
+        internal StrikeImpact(TurnResult result) { Result=result; }
+    }
     public readonly struct TurnResult
     {
+        public StrikeImpact Contact { get; }
         public EnemyEffectState? TargetEffects { get; }
         public IReadOnlyList<TurnResult> Steps { get; }
         public int ActorIndex { get; }
@@ -81,7 +87,7 @@ namespace ProjectDW.Combat
         public double ConsumedPercent { get; }
         public MixRecipe Recipe { get; }
         public TimingGrade Grade { get; }
-        public bool Critical => Grade==TimingGrade.Perfect && (Source==AttackSource.Timed || Source==AttackSource.Skill);
+        public bool Critical => Grade==TimingGrade.Perfect && (Source==AttackSource.Timed || Source==AttackSource.Skill) && (Reaction==null || IncomingPercent>0);
         public int Outgoing { get; }
         public int Incoming { get; }
         public int Healed { get; }
@@ -90,11 +96,14 @@ namespace ProjectDW.Combat
         public TurnResult(MixRecipe recipe, TimingGrade grade, int outgoing, int incoming,
             int healed, bool stopped, bool brokeGuard, Pigment actor = Pigment.Red, int targetIndex = 0, double consumedPercent = 0,
             AttackSource source = AttackSource.Normal, PaintStrength strength = PaintStrength.Weak,
-            MixReaction reaction = null, double incomingPercent = 0, int shielded = -1, int damageReduced = 0, int exposureGranted = 0, int actorIndex = -1, int chargeGained = 0, string passiveTriggered = "", IReadOnlyList<SplashImpact> splashes = null, IReadOnlyList<AllyImpact> allies = null, IReadOnlyList<TurnResult> steps = null,EnemyEffectState? targetEffects=null)
-        { TargetEffects=targetEffects; Steps=steps ?? Array.Empty<TurnResult>(); ActorIndex=actorIndex; ChargeGained=chargeGained; PassiveTriggered=passiveTriggered; Splashes=splashes ?? Array.Empty<SplashImpact>(); Allies=allies ?? Array.Empty<AllyImpact>(); Recipe = recipe; Grade = grade; Outgoing = outgoing; Incoming = incoming;
+            MixReaction reaction = null, double incomingPercent = 0, int shielded = -1, int damageReduced = 0, int exposureGranted = 0, int actorIndex = -1, int chargeGained = 0, string passiveTriggered = "", IReadOnlyList<SplashImpact> splashes = null, IReadOnlyList<AllyImpact> allies = null, IReadOnlyList<TurnResult> steps = null,EnemyEffectState? targetEffects=null,StrikeImpact contact=null)
+        { Contact=contact;TargetEffects=targetEffects; Steps=steps ?? Array.Empty<TurnResult>(); ActorIndex=actorIndex; ChargeGained=chargeGained; PassiveTriggered=passiveTriggered; Splashes=splashes ?? Array.Empty<SplashImpact>(); Allies=allies ?? Array.Empty<AllyImpact>(); Recipe = recipe; Grade = grade; Outgoing = outgoing; Incoming = incoming;
             Healed = healed; Stopped = stopped; BrokeGuard = brokeGuard; Actor = actor; TargetIndex = targetIndex; ConsumedPercent = consumedPercent;
             Source=source; Strength=strength; Reaction=reaction; IncomingPercent=incomingPercent;
             Shielded=shielded>=0 ? shielded : recipe?.Shield ?? 0; DamageReduced=damageReduced; ExposureGranted=exposureGranted; }
+        internal TurnResult WithTargetEffects(EnemyEffectState effects)
+            => new TurnResult(Recipe,Grade,Outgoing,Incoming,Healed,Stopped,BrokeGuard,Actor,TargetIndex,ConsumedPercent,Source,Strength,Reaction,IncomingPercent,
+                Shielded,DamageReduced,ExposureGranted,ActorIndex,ChargeGained,PassiveTriggered,Splashes,Allies,Steps,effects,Contact);
     }
 
     public sealed class ColorEcho
@@ -487,14 +496,30 @@ namespace ProjectDW.Combat
             var target=enemies[index];
             bool hadSameColor=target.Paint==painter.Color;
             double incoming=PaintDose(painter,grade,source,target);
-            var reactions=FillPaint(target,painter.Color,incoming);
-            var steps=new List<TurnResult>(); var splashes=new List<SplashImpact>();
             var health=new int[painters.Count]; var shields=new int[painters.Count]; var charges=new int[painters.Count];
             for(int i=0;i<painters.Count;i++) { health[i]=painters[i].Health; shields[i]=painters[i].Shield; charges[i]=painters[i].Charge; }
-            int hit=0,heal=0,shield=0,reduced=0; bool stopped=false,broke=false; string passive="";
+            StrikeImpact contact=null;
+            List<MixReaction> reactions;
+            if(source==AttackSource.Skill || target.PaintPercent+incoming>=100)
+            {
+                var strike=ResolveStep(index,painter,grade,source,null,incoming,true,source==AttackSource.Skill,hadSameColor);
+                if(!target.Alive)return SingleStrike(strike);
+                target.AddPaint(painter.Color,incoming);
+                var filledState=new EnemyEffectState(target);
+                reactions=FillPaint(target,painter.Color,0);
+                if(reactions.Count==0)return SingleStrike(strike.WithTargetEffects(new EnemyEffectState(target)));
+                contact=new StrikeImpact(strike.WithTargetEffects(filledState));
+            }
+            else reactions=FillPaint(target,painter.Color,incoming);
+            var steps=new List<TurnResult>(); var splashes=new List<SplashImpact>();
+            if(contact!=null)splashes.AddRange(contact.Result.Splashes);
+            int hit=contact?.Result.Outgoing ?? 0,heal=contact?.Result.Healed ?? 0,shield=contact?.Result.Shielded ?? 0,reduced=0;
+            bool stopped=contact?.Result.Stopped ?? false,broke=contact?.Result.BrokeGuard ?? false; string passive=contact?.Result.PassiveTriggered ?? "";
+            if(contact!=null)reduced=contact.Result.DamageReduced;
             for(int i=0;i<Math.Max(1,reactions.Count);i++)
             {
-                var step=ResolveStep(index,painter,grade,source,reactions.Count>0 ? reactions[i] : null,i==0 ? incoming : 0,i==0,true,hadSameColor);
+                bool isFirstStrike=contact==null && i==0;
+                var step=ResolveStep(index,painter,grade,source,reactions.Count>0 ? reactions[i] : null,isFirstStrike ? incoming : 0,isFirstStrike,true,hadSameColor);
                 steps.Add(step); splashes.AddRange(step.Splashes); hit+=step.Outgoing; heal+=step.Healed; shield+=step.Shielded;
                 reduced=Math.Max(reduced,step.DamageReduced); stopped|=step.Stopped; broke|=step.BrokeGuard;
                 if(step.PassiveTriggered.Length>0) passive=step.PassiveTriggered;
@@ -506,8 +531,12 @@ namespace ProjectDW.Combat
                     allies.Add(new AllyImpact(i,painters[i].Health-health[i],painters[i].Shield-shields[i],Math.Max(0,painters[i].Charge-charges[i])));
             var first=steps[0];
             return new TurnResult(first.Recipe,grade,hit,0,heal,stopped,broke,painter.Color,index,reactions.Count>0 ? 100 : 0,
-                source,first.Strength,first.Reaction,incoming,shield,reduced,target.ExposureBonus,painters.IndexOf(painter),painter.Charge-charges[painters.IndexOf(painter)],passive,splashes.AsReadOnly(),allies.AsReadOnly(),steps.AsReadOnly());
+                source,first.Strength,first.Reaction,incoming,shield,reduced,target.ExposureBonus,painters.IndexOf(painter),painter.Charge-charges[painters.IndexOf(painter)],passive,splashes.AsReadOnly(),allies.AsReadOnly(),steps.AsReadOnly(),contact:contact);
         }
+        static TurnResult SingleStrike(TurnResult strike)
+            => new TurnResult(strike.Recipe,strike.Grade,strike.Outgoing,strike.Incoming,strike.Healed,strike.Stopped,strike.BrokeGuard,strike.Actor,strike.TargetIndex,strike.ConsumedPercent,
+                strike.Source,strike.Strength,strike.Reaction,strike.IncomingPercent,strike.Shielded,strike.DamageReduced,strike.ExposureGranted,strike.ActorIndex,strike.ChargeGained,
+                strike.PassiveTriggered,strike.Splashes,strike.Allies,new[]{strike});
         TurnResult ResolveStep(int index,PainterState painter,TimingGrade grade,AttackSource source,MixReaction reaction,double incoming,bool firstStep,bool allowSpread,bool hadSameColor=false)
         {
             var target=enemies[index]; var intent=IntentFor(index); var passive=painter.Definition.Passive;

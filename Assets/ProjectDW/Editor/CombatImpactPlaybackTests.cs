@@ -51,6 +51,18 @@ namespace ProjectDW.Editor
                 Check(model.Painters.Select(p=>p.Health).SequenceEqual(beforeHealth) && model.Painters.Select(p=>p.Shield).SequenceEqual(beforeShield),"support waits for recipient");
                 for(int i=0;i<model.Painters.Count;i++)
                     Check(model.Painters[i].Charge==(source==AttackSource.Skill && i==0 ? beforeCharge[i]-model.Painters[i].Definition.SkillCost : beforeCharge[i]),"only skill cost is spent before arrival");
+                if(result.Contact!=null)
+                {
+                    int health=model.Enemies[result.TargetIndex].Health;
+                    Check(!delivery.ApplyTarget(0),"a full gauge effect cannot precede the basic attack");
+                    Check(delivery.ApplyContact(),"basic attack is delivered before full-gauge effects");
+                    Check(model.Enemies[result.TargetIndex].Health==Math.Max(0,health-result.Contact.Result.Outgoing),"the triggering basic attack has its own damage");
+                    Check(!delivery.ApplyContact(),"basic contact is idempotent");
+                    foreach(var ally in result.Contact.Result.Allies)
+                    {Check(delivery.ApplyContactAlly(ally.PainterIndex),"contact support arrives");Check(!delivery.ApplyContactAlly(ally.PainterIndex),"contact support is idempotent");}
+                    for(int s=0;s<result.Contact.Result.Splashes.Count;s++)
+                    {Check(delivery.ApplyContactSplash(s),"contact splash arrives");Check(!delivery.ApplyContactSplash(s),"contact splash is idempotent");}
+                }
                 var steps=result.Steps;
                 for(int s=0;s<steps.Count;s++)
                 {
@@ -120,6 +132,12 @@ namespace ProjectDW.Editor
             counterPlayback.Defer(counterResult);
             Check(counter.Enemies[counterTarget].Health==counterHp,"counter effect waits at the enemy recipient");
             Check(counter.Enemies.Select(PaintState).SequenceEqual(counterBeforePaint),"counter paint waits for the enemy recipient");
+            if(counterResult.Contact!=null)
+            {
+                Check(counterPlayback.ApplyContact(),"counter's basic contact precedes its full-gauge effect");
+                foreach(var ally in counterResult.Contact.Result.Allies)counterPlayback.ApplyContactAlly(ally.PainterIndex);
+                for(int s=0;s<counterResult.Contact.Result.Splashes.Count;s++)counterPlayback.ApplyContactSplash(s);
+            }
             for(int i=0;i<counterResult.Steps.Count;i++)
             {
                 counterPlayback.ApplyTarget(i);
@@ -130,6 +148,38 @@ namespace ProjectDW.Editor
             Check(counter.Enemies.Select(PaintState).SequenceEqual(expectedCounterPaint),"counter preserves final overflow");
             Check(counter.Painters.Select(p=>p.Charge).SequenceEqual(expectedCounterCharge),"counter delivery preserves charge");
             Check(counter.CompleteResolution(),"enemy phase completes after delivered counter"); scenarios++;
+            foreach(var grade in new[]{TimingGrade.Good,TimingGrade.Perfect})
+            {
+                var model=Fresh(0);Paint(model.Target,new PaintLayer(Pigment.Red,70));
+                model.SelectPainter(0);Check(model.BeginTiming(),"prepare full gauge basic contact");var playback=new CombatImpactPlayback(model);
+                Check(model.TryResolve(grade,out var result),"plan a saturation-triggering basic hit");
+                int basic=grade==TimingGrade.Perfect ? 12 : 9;
+                Check(result.Contact!=null && result.Contact.Result.Outgoing==basic && result.Steps[0].Outgoing==20,"base timing damage and pure-color damage are independent");
+                Check(result.Outgoing==basic+20 && !result.Steps[0].Critical,"the total includes one basic hit and the automatic reaction adds no Perfect label");
+                playback.Defer(result);Check(model.Target.Health==190,"damage is deferred until physical contact");
+                Check(playback.ApplyContact() && model.Target.Health==190-basic && model.Target.PaintPercent==100,"basic damage and full paint arrive together before the color effect");
+                Check(!playback.ApplyContact(),"the full-gauge basic hit cannot be delivered twice");
+                Check(playback.ApplyTarget(0) && model.Target.Health==190-basic-20,"the color burst applies only its own later damage");
+            }
+            foreach(double paint in new[]{0d,70d})
+            foreach(var grade in new[]{TimingGrade.Good,TimingGrade.Perfect})
+            {
+                var model=Fresh(0);Set(model.Painters[0],"Charge",100);
+                if(paint>0)Paint(model.Target,new PaintLayer(Pigment.Red,paint));
+                model.SelectPainter(0);Check(model.BeginTiming(true),"prepare skill contact");var playback=new CombatImpactPlayback(model);
+                Check(model.TryResolve(grade,out var result,AttackSource.Skill),"plan skill before color reaction");
+                int skill=grade==TimingGrade.Perfect ? 24 : 21;
+                var strike=result.Contact?.Result ?? result.Steps[0];
+                Check(strike.Reaction==null && strike.Outgoing==skill,"skill damage remains an independent skill impact");
+                playback.Defer(result);Check(model.Target.Health==190 && model.Target.PaintPercent==paint,"skill HP and paint both wait for its own impact");
+                Check(result.Contact!=null ? playback.ApplyContact() : playback.ApplyTarget(0),"deliver skill once");
+                Check(model.Target.Health==190-skill && model.Target.PaintPercent==paint+45,"skill HP and paint change in the same callback");
+                if(result.Contact!=null)
+                {
+                    Check(result.Steps[0].Reaction!=null && result.Steps[0].Outgoing==20,"color effect follows and excludes skill damage");
+                    Check(playback.ApplyTarget(0) && model.Target.Health==190-skill-20 && model.Target.PaintPercent==15,"only the color effect consumes saturation and leaves overflow");
+                }
+            }
             return $"PASS: {passed} impact delivery assertions across {scenarios} scenarios; no early HP/support, independent recipients, idempotent contacts, exact final rules, lethal chains.";
         }
     }

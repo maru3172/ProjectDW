@@ -53,7 +53,7 @@ namespace ProjectDW.Combat
         TimingGrade? defenseGrade;
         AudioSource sfx, ambient;
         readonly List<AudioClip> clips=new List<AudioClip>();
-        AudioClip click, hit, skillHit,burstHit,criticalHit,shieldHit,shieldBreak,enemyHit, parry, win;
+        AudioClip click, hit, skillHit,burstHit,pureBurst,criticalHit,shieldHit,shieldBreak,enemyHit, parry,blockHit,parrySnap, win;
         public void Configure(BattleStage battleStage,BattleHud battleHud,CinemachineCamera rig)
         { stage=battleStage; hud=battleHud; cameraRig=rig; }
         void Start()
@@ -222,7 +222,7 @@ namespace ProjectDW.Combat
             ActivePainterIndex=result.ActorIndex;
             ResolvedTurns++;
             AppliedPaint = result.Recipe;
-            LastJudgment=grade==TimingGrade.Perfect?"Perfect! · 최대 위력 · 피해 +6":grade==TimingGrade.Good?"타이밍 성공 · 피해 +3":"타이밍을 놓쳤어요 · 기본 효과 발동";
+            LastJudgment=result.Source==AttackSource.Skill ? $"스킬 효과 · {Model.Painters[result.ActorIndex].Definition.SkillName}" : grade==TimingGrade.Perfect?"Perfect! · 최대 위력 · 피해 +6":grade==TimingGrade.Good?"타이밍 성공 · 피해 +3":"타이밍을 놓쳤어요 · 기본 효과 발동";
             LastMessage=$"{Model.Painters[result.ActorIndex].Name} · "+(result.Recipe != null ? $"{result.Recipe.Name} 발동 · " : $"{Expeditions.ColorName(result.Actor)} {Model.Target.PaintPercent:0}% · ")+$"{result.Outgoing} 피해"+
                 (result.BrokeGuard?" · 방어 파괴":"")+
                 (result.Healed>0?$" · 체력 {result.Healed} 회복":"");
@@ -230,7 +230,38 @@ namespace ProjectDW.Combat
         }
         void ApplyContact(TurnResult result,CombatImpactPlayback impacts)
         {
-            if(result.Reaction!=null) { stage.PrepareStackPreview(result.TargetIndex,result.Reaction); return; }
+            if(result.Source==AttackSource.Skill)
+            {
+                var strike=result.Contact?.Result ?? (result.Steps.Count>0 ? result.Steps[0] : result);
+                int skillArmor=Model.Enemies[strike.TargetIndex].IceArmor;
+                if(result.Reaction!=null)stage.PrepareStackPreview(strike.TargetIndex,result.Reaction);
+                if(!(result.Contact!=null ? impacts.ApplyContact() : impacts.ApplyTarget(0)))return;
+                if(skillArmor>0 && Model.Enemies[strike.TargetIndex].IceArmor==0)stage.ShowEnemyArmorBreak(strike.TargetIndex);
+                hud.ShowImpact(strike,false);ShowPassive(strike);PlayImpact(strike);
+                stage.ShowSkillContactPaint(strike,splash=>
+                {
+                    var hit=strike.Splashes[splash];int splashArmor=Model.Enemies[hit.TargetIndex].IceArmor;
+                    if(!(result.Contact!=null ? impacts.ApplyContactSplash(splash) : impacts.ApplySplash(0,splash)))return;
+                    if(splashArmor>0 && Model.Enemies[hit.TargetIndex].IceArmor==0)stage.ShowEnemyArmorBreak(hit.TargetIndex);
+                    hud.ShowSplashImpact(hit);
+                });
+                Refresh();return;
+            }
+            if(result.Reaction!=null)
+            {
+                if(result.Contact!=null && impacts!=null)
+                {
+                    int contactArmor=Model.Enemies[result.TargetIndex].IceArmor;
+                    stage.PrepareStackPreview(result.TargetIndex,result.Reaction);
+                    if(!impacts.ApplyContact())return;
+                    if(contactArmor>0 && Model.Enemies[result.TargetIndex].IceArmor==0)stage.ShowEnemyArmorBreak(result.TargetIndex);
+                    var strike=result.Contact.Result;
+                    foreach(var ally in strike.Allies)if(impacts.ApplyContactAlly(ally.PainterIndex) && !string.IsNullOrEmpty(strike.PassiveTriggered))
+                    {stage.ShowAllyEffect(strike,ally.PainterIndex);hud.ShowAllyImpact(ally,Palette.PigmentColor(strike.Actor),false);}
+                    hud.ShowImpact(strike,false);ShowPassive(strike);PlayImpact(strike);Refresh();
+                }
+                stage.PrepareStackPreview(result.TargetIndex,result.Reaction);return;
+            }
             if(result.Source==AttackSource.Skill || impacts==null) return;
             int armor=Model.Enemies[result.TargetIndex].IceArmor;
             if(!impacts.ApplyTarget(0)) return;
@@ -253,20 +284,43 @@ namespace ProjectDW.Combat
             var previewedTargets=new HashSet<int>();
             var hiddenTargets=new HashSet<int>();
             bool PreviewOnce(int target) => previewedTargets.Add(target);
+            if(result.Contact!=null && result.Source==AttackSource.Skill)
+            {
+                var strike=result.Contact.Result;
+                void SkillSplash(int splash)
+                {
+                    var hit=strike.Splashes[splash];int armor=Model.Enemies[hit.TargetIndex].IceArmor;
+                    if(!impacts.ApplyContactSplash(splash))return;
+                    if(armor>0 && Model.Enemies[hit.TargetIndex].IceArmor==0)stage.ShowEnemyArmorBreak(hit.TargetIndex);
+                    if(hit.Reaction!=null){hiddenTargets.Add(hit.TargetIndex);stage.SetStackHidden(hit.TargetIndex,true);}
+                    hud.ShowSplashImpact(hit);Refresh();
+                }
+                void SkillAlly(int painter)
+                {
+                    if(!impacts.ApplyContactAlly(painter))return;
+                    stage.ShowAllyEffect(strike,painter);
+                    foreach(var ally in strike.Allies)if(ally.PainterIndex==painter)hud.ShowAllyImpact(ally,Palette.PigmentColor(strike.Actor));
+                    Refresh();
+                }
+                yield return stage.PlayPlayerEffect(strike,true,Model.Enemies[strike.TargetIndex].PaintPercent,null,SkillSplash,SkillAlly,PreviewOnce,true);
+            }
             for(int i=0;i<steps.Count;i++)
             {
                 int index=i; var step=steps[i];
                 DisplayedReaction=i<steps.Count-1 ? step.Reaction : null;
                 if(step.Reaction!=null)
+                {
+                    LastJudgment="";
                     LastMessage=$"{Model.Painters[result.ActorIndex].Name} → {Model.Enemies[result.TargetIndex].Name} · {i+1}/{steps.Count}연쇄 · {step.Recipe.Name} · {step.Outgoing} 피해";
+                }
                 Refresh();
                 void TargetImpact()
                 {
                     int armor=Model.Enemies[step.TargetIndex].IceArmor;
                     if(!impacts.ApplyTarget(index)) return;
                     if(armor>0 && Model.Enemies[step.TargetIndex].IceArmor==0) stage.ShowEnemyArmorBreak(step.TargetIndex);
-                    hiddenTargets.Add(step.TargetIndex);
-                    stage.SetStackHidden(step.TargetIndex,true);
+                    if(step.Reaction!=null)
+                    {hiddenTargets.Add(step.TargetIndex);stage.SetStackHidden(step.TargetIndex,true);}
                     hud.ShowImpact(step,false); ShowPassive(step); PlayImpact(step); Refresh();
                 }
                 void SplashImpact(int splash)
@@ -280,7 +334,7 @@ namespace ProjectDW.Combat
                         int target=step.Splashes[splash].TargetIndex;
                         hiddenTargets.Add(target); stage.SetStackHidden(target,true);
                     }
-                    hud.ShowSplashImpact(step.Splashes[splash],step.Critical);
+                    hud.ShowSplashImpact(step.Splashes[splash]);
                     if(SoundEnabled && sfx)
                     {
                         var reaction=step.Splashes[splash].Reaction;
@@ -297,7 +351,7 @@ namespace ProjectDW.Combat
                         hud.ShowAllyImpact(ally,step.Reaction!=null ? Palette.ReactionColor(step.Reaction) : Palette.PigmentColor(step.Actor));
                     Refresh();
                 }
-                yield return stage.PlayPlayerEffect(step,true,Model.Enemies[step.TargetIndex].PaintPercent,TargetImpact,SplashImpact,AllyImpact,PreviewOnce);
+                yield return stage.PlayPlayerEffect(step,true,Model.Enemies[step.TargetIndex].PaintPercent,TargetImpact,SplashImpact,AllyImpact,PreviewOnce,step.Source==AttackSource.Skill && step.Reaction==null);
             }
             foreach(int target in hiddenTargets) stage.SetStackHidden(target,false);
             Refresh();
@@ -306,9 +360,6 @@ namespace ProjectDW.Combat
         {
             if(showAttack)
             {
-                bool accumulating=result.Reaction==null && result.Source!=AttackSource.Skill;
-                if(accumulating)
-                    yield return stage.PlayPlayerEffect(result,true,Model.Target.PaintPercent);
                 yield return stage.FinishPlayerSwing(result,()=>ApplyContact(result,impacts));
                 ActivePainterIndex=-1;
                 Refresh();
@@ -406,7 +457,8 @@ namespace ProjectDW.Combat
             if (defense != TimingGrade.Miss)
             {
                 LastMessage = intent.Ranged ? $"{Model.Defender.Name} · 원거리 공격 막기!" : $"{Model.Defender.Name} · 패링 성공 · 반격!";
-                Play(parry);
+                Play(intent.Ranged ? blockHit : parrySnap);
+                if(SoundEnabled && sfx && parry)sfx.PlayOneShot(parry,(defense==TimingGrade.Perfect ? .8f : .5f)*(intent.Ranged ? .55f : 1));
             }
             else if (intent.Guard)
                 LastMessage = result.BrokeGuard ? "잉크짐승의 껍질이 깨졌어요." : "잉크짐승이 껍질 속에 웅크렸어요.";
@@ -476,10 +528,13 @@ namespace ProjectDW.Combat
             sfx=gameObject.AddComponent<AudioSource>(); sfx.playOnAwake=false; sfx.spatialBlend=0; sfx.volume=.55f;
             click=Tone("Pigment selected",880,.07f,1120); hit=PaintSound("Wet brush slap",.12f,1,1); win=Tone("Diary complete",523,.55f,1046);
             skillHit=PaintSound("Heavy paint slap",.17f,2,1.15f);burstHit=PaintSound("Wet pigment burst",.23f,3,1.35f);
+            pureBurst=PaintSound("Concentrated pigment rupture",.29f,10,1.3f,true);
             criticalHit=PaintSound("Critical wet paint crack",.25f,7,1.4f);
             shieldHit=PaintSound("Shield paint splash",.14f,4,.8f);shieldBreak=PaintSound("Shield paint rupture",.21f,5,1.1f);
             enemyHit = PaintSound("Ink contact",.18f,6,1);
             parry = Tone("Brush parry", 1050, .16f, 565);
+            blockHit=PaintSound("Paint deflection tap",.14f,8,.8f);
+            parrySnap=PaintSound("Wet brush rebound",.16f,9,1.05f);
             ambient=gameObject.AddComponent<AudioSource>(); ambient.playOnAwake=false; ambient.loop=true; ambient.volume=.12f;
             const int rate=22050; var samples=new float[rate*8]; var random=new System.Random(47); float noise=0;
             for(int i=0;i<samples.Length;i++)
@@ -491,15 +546,15 @@ namespace ProjectDW.Combat
             var bed=AudioClip.Create("Forest wind",samples.Length,1,rate,false); bed.SetData(samples,0); clips.Add(bed);
             ambient.clip=bed; ambient.Play();
         }
-        AudioClip PaintSound(string label,float duration,int seed,float weight)
+        AudioClip PaintSound(string label,float duration,int seed,float weight,bool dense=false)
         {
             const int rate=22050;var samples=new float[Mathf.CeilToInt(duration*rate)];var random=new System.Random(4927+seed*173);
             float filtered=0;double phase=0;
             for(int i=0;i<samples.Length;i++)
             {
                 float t=i/(float)rate,u=t/duration,white=(float)random.NextDouble()*2-1;
-                filtered=Mathf.Lerp(filtered,white,.32f);phase+=Mathf.Lerp(155,48,u)/rate*Math.PI*2;
-                float thud=(float)Math.Sin(phase)*Mathf.Exp(-t*35)*.19f;
+                filtered=Mathf.Lerp(filtered,white,dense ? .25f : .32f);phase+=Mathf.Lerp(dense ? 110 : 155,dense ? 32 : 48,u)/rate*Math.PI*2;
+                float thud=(float)Math.Sin(phase)*Mathf.Exp(-t*(dense ? 24 : 35))*(dense ? .27f : .19f);
                 float wet=filtered*Mathf.Exp(-t*19)*(.26f+.06f*Mathf.Sin(t*130));
                 float bristle=white*Mathf.Exp(-t*11)*.045f;
                 float edge=Mathf.Clamp01(Mathf.Min(t/.005f,(duration-t)/.012f));
@@ -510,7 +565,7 @@ namespace ProjectDW.Combat
         void PlayImpact(TurnResult result)
         {
             if(result.Reaction!=null)
-            {if(SoundEnabled && sfx && burstHit)sfx.PlayOneShot(burstHit,new ReactionFeedbackProfile(result.Reaction).Sound);}
+            {if(SoundEnabled && sfx && burstHit)sfx.PlayOneShot(result.Reaction.IsPure ? pureBurst : burstHit,new ReactionFeedbackProfile(result.Reaction).Sound);}
             else Play(result.Source==AttackSource.Skill || result.Source==AttackSource.Counter ? skillHit : hit);
             if(result.Critical)Play(criticalHit);
         }

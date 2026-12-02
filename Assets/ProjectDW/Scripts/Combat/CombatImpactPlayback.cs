@@ -12,6 +12,9 @@ namespace ProjectDW.Combat
         IReadOnlyList<TurnResult> steps;
         bool[] targets;
         bool[][] splashes,allies;
+        StrikeImpact contact;
+        bool contactApplied;
+        bool[] contactSplashes,contactAllies;
 
         public CombatImpactPlayback(CombatModel model)
         {
@@ -28,6 +31,8 @@ namespace ProjectDW.Combat
         public void Defer(TurnResult result)
         {
             if(steps!=null) throw new InvalidOperationException("Impact plan already deferred.");
+            contact=result.Contact;
+            contactSplashes=new bool[contact?.Result.Splashes.Count ?? 0];contactAllies=new bool[contact?.Result.Allies.Count ?? 0];
             steps=result.Steps.Count>0 ? result.Steps : new[]{result};
             targets=new bool[steps.Count]; splashes=new bool[steps.Count][]; allies=new bool[steps.Count][];
             for(int i=0;i<steps.Count;i++)
@@ -41,9 +46,34 @@ namespace ProjectDW.Combat
             }
         }
 
+        public bool ApplyContact()
+        {
+            if(steps==null || contact==null || contactApplied)return false;
+            contactApplied=true;
+            var strike=contact.Result;var target=model.Enemies[strike.TargetIndex];
+            target.Health=Math.Max(0,target.Health-strike.Outgoing);strike.TargetEffects?.ApplyTo(target);
+            return true;
+        }
+        public bool ApplyContactSplash(int index)
+        {
+            if(!contactApplied || contact==null || index<0 || index>=contactSplashes.Length || contactSplashes[index])return false;
+            contactSplashes[index]=true;var splash=contact.Result.Splashes[index];var target=model.Enemies[splash.TargetIndex];
+            target.Health=Math.Max(0,target.Health-splash.Damage);splash.Effects?.ApplyTo(target);return true;
+        }
+        public bool ApplyContactAlly(int painterIndex)
+        {
+            if(!contactApplied || contact==null)return false;
+            for(int i=0;i<contact.Result.Allies.Count;i++)
+            {
+                var ally=contact.Result.Allies[i];if(ally.PainterIndex!=painterIndex || contactAllies[i])continue;
+                contactAllies[i]=true;var painter=model.Painters[painterIndex];
+                painter.Health=Math.Min(PainterState.MaxHealth,painter.Health+ally.Healing);painter.Shield+=ally.Shield;painter.GainCharge(ally.Charge);return true;
+            }
+            return false;
+        }
         public bool ApplyTarget(int step)
         {
-            if(steps==null || step<0 || step>=steps.Count || targets[step]) return false;
+            if(steps==null || contact!=null && !contactApplied || step<0 || step>=steps.Count || targets[step]) return false;
             targets[step]=true;
             var hit=steps[step]; var target=model.Enemies[hit.TargetIndex];
             target.Health=Math.Max(0,target.Health-hit.Outgoing);

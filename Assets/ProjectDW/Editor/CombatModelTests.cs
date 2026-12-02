@@ -182,8 +182,8 @@ namespace ProjectDW.Editor
             Check(sequence.Steps.Count==3 && sequence.Steps.Select(s=>s.Reaction.BaseColor).SequenceEqual(new[]{Pigment.Red,Pigment.Blue,Pigment.Yellow}) && sequence.Steps.Select(s=>s.Reaction.FinishColor).SequenceEqual(new[]{Pigment.Blue,Pigment.Yellow,Pigment.White}),"red-blue-yellow-white resolves RB then BY then YW in arrival order");
             Check(sequence.Steps[0].Reaction.RemainingPaint.Select(l=>l.Color).SequenceEqual(new[]{Pigment.Blue,Pigment.Yellow,Pigment.White}) && sequence.Steps[1].Reaction.RemainingPaint.Select(l=>l.Color).SequenceEqual(new[]{Pigment.Yellow,Pigment.White}),"each detonation removes only the leading layer before the next pair");
             Check(sequence.ConsumedPercent==100 && Near(multi.Target.PaintPercent,20) && multi.Target.PaintLayers.Count==1 && multi.Target.Paint==Pigment.White,"one gauge consumed, exact incoming-color overflow starts next gauge");
-            Check(sequence.Outgoing==sequence.Steps.Sum(s=>s.Outgoing) && sequence.Steps.Select(s=>s.Reaction.ContributionPercent).SequenceEqual(new[]{60d,60d,40d}) && sequence.Steps[2].Shielded>0 && sequence.Healed>0,"each chained pair uses its original share of the consumed full gauge for damage, support and echoes");
-            Check(sequence.Steps[0].IncomingPercent==30 && sequence.Steps.Skip(1).All(s=>s.IncomingPercent==0) && multi.ActionsRemaining==0,"chain adds paint and spends a painter action only once");
+            Check(sequence.Outgoing==(sequence.Contact?.Result.Outgoing ?? 0)+sequence.Steps.Sum(s=>s.Outgoing) && sequence.Steps.Select(s=>s.Reaction.ContributionPercent).SequenceEqual(new[]{60d,60d,40d}) && sequence.Steps[2].Shielded>0 && sequence.Healed>0,"each chained pair uses its original share of the consumed full gauge for damage, support and echoes");
+            Check(sequence.Contact!=null && sequence.Contact.Result.IncomingPercent==30 && sequence.Steps.All(s=>s.IncomingPercent==0) && multi.ActionsRemaining==0,"basic contact adds paint once and each later reaction spends no extra action");
             var triple=Fresh(2,5,7,11); Paint(triple,0,Pigment.Red,40); Hit(triple,2); Finish(triple); var twoBursts=Hit(triple,1);
             Check(twoBursts.Steps.Count==2 && twoBursts.Steps[0].Recipe==CombatModel.FindRecipe(Pigment.Red,Pigment.Blue) && twoBursts.Steps[1].Recipe==CombatModel.FindRecipe(Pigment.Blue,Pigment.Yellow) && triple.Target.PaintLayers.Count==0,"exact one hundred with three colors produces exactly RB then BY, with no final pure-color burst");
             var pureOverflow=Fresh(0,2,7,11); Paint(pureOverflow,0,Pigment.Red,90); var over=Hit(pureOverflow,1);
@@ -210,9 +210,9 @@ namespace ProjectDW.Editor
             var surviving=ChainTarget(190); var fullChain=Hit(surviving,3);
             Check(fullChain.Steps.Count==3,"living target receives all chained pairs");
             var firstKill=ChainTarget(1); var firstLast=Hit(firstKill,3);
-            Check(!firstKill.Target.Alive && firstLast.Steps.Count==1 && firstLast.Steps[0].Reaction!=null && firstLast.Outgoing==firstLast.Steps[0].Outgoing,"lethal first reaction is retained and later chain damage is canceled");
+            Check(!firstKill.Target.Alive && firstLast.Steps.Count==1 && firstLast.Steps[0].Reaction==null && firstLast.Contact==null && firstLast.Outgoing==firstLast.Steps[0].Outgoing,"a lethal basic contact does not create post-death color reactions");
             Check(firstKill.Painters.All(p=>p.Health==5 && p.Shield==0) && firstLast.Splashes.Count==0,"canceled yellow-white reaction grants no healing, shields or spread");
-            var middleKill=ChainTarget(fullChain.Steps[0].Outgoing+1); var middleLast=Hit(middleKill,3);
+            var middleKill=ChainTarget((fullChain.Contact?.Result.Outgoing ?? 0)+fullChain.Steps[0].Outgoing+1); var middleLast=Hit(middleKill,3);
             Check(!middleKill.Target.Alive && middleLast.Steps.Count==2 && middleLast.Steps[1].Reaction!=null && middleLast.Steps.All(s=>s.Recipe!=CombatModel.FindRecipe(Pigment.Yellow,Pigment.White)),"lethal middle reaction plays and the remaining pair is canceled");
             bool rejected=false; try { CombatModel.EvaluateReaction(Pigment.Red,double.NaN,Pigment.Blue,10); } catch(ArgumentOutOfRangeException) { rejected=true; }
             Check(rejected && CombatModel.Judge(double.NaN)==TimingGrade.Miss && CombatModel.JudgeDefense(CombatModel.EnemyContactSeconds)==TimingGrade.Perfect,"invalid inputs and defense timing");

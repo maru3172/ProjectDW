@@ -18,19 +18,40 @@ namespace ProjectDW.Presentation
         public static readonly Color Shield = Hex("#9CDAF4");
         public static readonly Color SkillResource = Hex("#35D6C7");
         static readonly Color[] Pigments = { Hex("#DD8276"), Hex("#ECC365"), Hex("#8BAECB"), Hex("#FDF9ED"), Hex("#D9935F"), Hex("#91AA79"), Hex("#AC91BB") };
-        static readonly Color[] Mixes = { Hex("#E9A061"), Hex("#A7B875"), Hex("#B499C8"),
-            Hex("#E6A5B2"), Hex("#F4D997"), Hex("#ABD3D9"),
-            Hex("#D97863"), Hex("#DDB65D"), Hex("#A68976"), Hex("#E3BA9C"), Hex("#D69486"),
-            Hex("#B4C577"), Hex("#71AAA1"), Hex("#BAD1B4"), Hex("#BC789E"), Hex("#AD9867"),
-            Hex("#777FAD"), Hex("#C8B2D1"), Hex("#A5AC6B"), Hex("#A07468"), Hex("#687963") };
         public static Color PigmentColor(Pigment color) => Pigments[Mathf.Clamp((int)color, 0, Pigments.Length-1)];
         public static Color MixColor(MixRecipe recipe)
-        { if(recipe!=null && recipe.First==recipe.Second) return PigmentColor(recipe.First); for (int i=0;i<CombatModel.Recipes.Count;i++) if (CombatModel.Recipes[i] == recipe) return i<Mixes.Length ? Mixes[i] : Color.Lerp(PigmentColor(recipe.First),PigmentColor(recipe.Second),.5f); return Gold; }
+            => recipe==null ? Gold : MixPigments(recipe.First,.5f,recipe.Second);
+        static Vector3 PaintCoordinates(Pigment pigment)
+        {
+            switch(pigment)
+            {
+                case Pigment.Red:return Vector3.right;
+                case Pigment.Yellow:return Vector3.up;
+                case Pigment.Blue:return Vector3.forward;
+                case Pigment.Orange:return new Vector3(1,1,0);
+                case Pigment.Green:return new Vector3(0,1,1);
+                case Pigment.Purple:return new Vector3(1,0,1);
+                default:return Vector3.zero;
+            }
+        }
+        public static Color MixPigments(Pigment first,float firstShare,Pigment second)
+        {
+            firstShare=Mathf.Clamp01(firstShare);
+            if(first==second)return PigmentColor(first);
+            float white=(first==Pigment.White ? firstShare : 0)+(second==Pigment.White ? 1-firstShare : 0);
+            var ryb=PaintCoordinates(first)*firstShare+PaintCoordinates(second)*(1-firstShare);
+            float concentration=Mathf.Max(ryb.x,Mathf.Max(ryb.y,ryb.z));
+            if(concentration<=0)return PigmentColor(Pigment.White);
+            ryb/=concentration;
+            // Artist's RYB cube: red+yellow orange, yellow+blue green, red+blue purple.
+            var front=Color.Lerp(Color.Lerp(PigmentColor(Pigment.White),PigmentColor(Pigment.Red),ryb.x),Color.Lerp(PigmentColor(Pigment.Yellow),PigmentColor(Pigment.Orange),ryb.x),ryb.y);
+            var back=Color.Lerp(Color.Lerp(PigmentColor(Pigment.Blue),PigmentColor(Pigment.Purple),ryb.x),Color.Lerp(PigmentColor(Pigment.Green),Hex("#675044"),ryb.x),ryb.y);
+            return Color.Lerp(Color.Lerp(front,back,ryb.z),PigmentColor(Pigment.White),white);
+        }
         public static Color ReactionColor(MixReaction reaction)
         {
             if(reaction.IsPure) return PigmentColor(reaction.BaseColor);
-            var dominant=reaction.BaseRatio>.5 ? reaction.BaseColor : reaction.FinishColor;
-            return Color.Lerp(MixColor(reaction.Recipe),PigmentColor(dominant),(float)Math.Abs(reaction.BaseRatio-.5)*2);
+            return MixPigments(reaction.BaseColor,(float)reaction.BaseRatio,reaction.FinishColor);
         }
         public static Color Alpha(Color c, float a) { c.a = a; return c; }
         public static Color HealthTrail(Color color) => Color.Lerp(color,Color.white,.55f);
@@ -58,6 +79,16 @@ namespace ProjectDW.Presentation
         readonly List<Transform> heroes = new List<Transform>();
         readonly List<Vector3> homes = new List<Vector3>();
         readonly List<Transform> brushes = new List<Transform>();
+        sealed class PainterShade
+        {
+            public Renderer[] Renderers;
+            public Color[] Colors;
+            public float Amount;
+            public readonly MaterialPropertyBlock Block=new MaterialPropertyBlock();
+        }
+        readonly List<PainterShade> painterShades=new List<PainterShade>();
+        static readonly Vector3 HeldBrush=new Vector3(.32f,.55f,-.09f),RestingBrush=new Vector3(.42f,.93f,-.09f);
+        static readonly Quaternion RestingBrushRotation=Quaternion.Euler(0,0,155);
         sealed class AllyEffects
         {
             public Transform Healing, Ward, Charge, Absorption;
@@ -111,12 +142,13 @@ namespace ProjectDW.Presentation
             if(stackPreviews.TryGetValue(index,out var current) && ReferenceEquals(current,reaction)) return;
             float start=IsStackHidden(index) ? 0 : Mathf.Clamp01((float)(encounter.Enemies[index].PaintPercent/100));
             SetStackHidden(index,false);
-            stackPreviews[index]=reaction; stackPreviewFill[index]=start;
-            StartCoroutine(FillStackPreview(index,reaction,start));
+            float contact=start+(1-start)*.22f;
+            stackPreviews[index]=reaction; stackPreviewFill[index]=contact;
+            StartCoroutine(FillStackPreview(index,reaction,contact));
         }
         IEnumerator FillStackPreview(int index,MixReaction reaction,float start)
         {
-            yield return Animate(.24f,t=>stackPreviewFill[index]=Mathf.Lerp(start,1,Mathf.SmoothStep(0,1,t)));
+            yield return Animate(.12f,t=>stackPreviewFill[index]=Mathf.Lerp(start,1,1-Mathf.Pow(1-t,3)));
             if(stackPreviews.TryGetValue(index,out var current) && ReferenceEquals(current,reaction)) stackPreviewFill[index]=1;
         }
         IEnumerator ShowFullStackBeforeBurst(int index,MixReaction reaction)
@@ -171,7 +203,7 @@ namespace ProjectDW.Presentation
         }
         readonly List<DamageRing> painterDamageRings = new List<DamageRing>();
         CombatFeedback feedback;
-        public Vector3 PainterLabelPosition(int index) => index >= 0 && index < heroes.Count ? heroes[index].position + new Vector3(0,-.04f,-.70f) : Vector3.zero;
+        public Vector3 PainterLabelPosition(int index) => index >= 0 && index < heroes.Count ? heroes[index].position + new Vector3(0,-.04f,-1.20f) : Vector3.zero;
         public Vector3 PainterClickPosition(int index) => index >= 0 && index < heroes.Count ? heroes[index].position + Vector3.up * .9f : Vector3.zero;
         public Vector3 PainterEffectPosition(int index) => index >= 0 && index < heroes.Count ? heroes[index].position + Vector3.up*2.35f : Vector3.zero;
         public void SetDefender(int index) { defenderIndex = index; }
@@ -499,7 +531,7 @@ namespace ProjectDW.Presentation
             for(int i=first.childCount-1;i>=0;i--)
             {
                 var child=first.GetChild(i);
-                if(child.name!="Minion health ring" && child.name!="Encounter appearance" && child.name!="Target outline") continue;
+                if(child.name!="Minion health ring" && child.name!="Boss health ring" && child.name!="Encounter appearance" && child.name!="Target outline") continue;
                 child.name="Retired encounter decoration";
                 child.gameObject.SetActive(false); Release(child.gameObject);
             }
@@ -535,17 +567,16 @@ namespace ProjectDW.Presentation
                 root.localScale=Vector3.one;
                 CreateHurtExpression(model.IsBossRound ? bossBody : root.Find("Encounter appearance"));
                 foreach(var child in root.GetComponentsInChildren<Transform>(true)) if(child.name=="Paint on inkbeast") child.gameObject.SetActive(false);
-                if(!model.IsBossRound)
                 {
-                    var ring=MakeHealthRing("Minion health ring",root,.82f,.64f,Palette.HealthEmpty,out _);
+                    bool large=model.IsBossRound;
+                    var ring=MakeHealthRing(large ? "Boss health ring" : "Minion health ring",root,large ? 1.45f : .82f,large ? 1.28f : .64f,Palette.HealthEmpty,out _);
                     ring.localPosition=new Vector3(0,.035f,0);
-                    var arc=MakeHealthRing("Minion health arc",ring,.79f,.67f,Palette.PigmentColor(Pigment.Red),out var mesh);
+                    var arc=MakeHealthRing("Enemy health arc",ring,large ? 1.42f : .79f,large ? 1.31f : .67f,Palette.PigmentColor(Pigment.Red),out var mesh);
                     arc.localPosition=Vector3.up*.005f;
-                    enemyDamageRings.Add(MakeDamageRing("Minion damage trail",ring,.79f,.67f,Palette.PigmentColor(Pigment.Red)));
+                    enemyDamageRings.Add(MakeDamageRing("Enemy damage trail",ring,large ? 1.42f : .79f,large ? 1.31f : .67f,Palette.PigmentColor(Pigment.Red)));
                     enemyHealthArcs.Add(arc); enemyHealthMeshes.Add(mesh);
-                    enemySelectionRings.Add(MakeSelectionRing("Target outline",ring,1.02f,.91f,Palette.Gold));
+                    enemySelectionRings.Add(MakeSelectionRing("Target outline",ring,large ? 1.2f : .60f,large ? 1.02f : .43f,Palette.Gold));
                 }
-                else enemySelectionRings.Add(MakeSelectionRing("Target outline",root,1.55f,1.41f,Palette.Gold));
                 var tell=Root("Regional enemy tell",root.Find("Encounter appearance"),Vector3.zero);
                 regionalTells.Add(tell);
                 var state=model.Enemies[i];
@@ -743,7 +774,6 @@ namespace ProjectDW.Presentation
             var home=hitEnemy==enemy ? enemyHome : hitEnemy ? hitEnemy.localPosition : Vector3.zero;
             string kind=overrideKind ?? result.Recipe?.VisualKey ?? Expeditions.ColorName(result.Actor);
             var color=result.Reaction!=null ? Palette.ReactionColor(result.Reaction) : Palette.PigmentColor(result.Actor);
-            if(kind=="크림" || kind=="노랑")color=Palette.Shield;
             onImpact?.Invoke();
             int index=enemyRoots.IndexOf(hitEnemy);
             bool lethal=onImpact!=null && index>=0 && encounter!=null && !encounter.Enemies[index].Alive;
@@ -766,6 +796,7 @@ namespace ProjectDW.Presentation
             bool heavyHit=result.Reaction!=null || result.Critical;
             float hurtPower=result.Reaction!=null ? profile.Recoil*multiplier : power;
             feedback?.KickAs(EnemyArt(hitEnemy),hurtPower,1,heavyHit ? ImpactMotion.Critical : ImpactMotion.Hit);
+            if(result.Reaction?.IsPure==true && overrideKind==null)yield return Animate(.045f,t=>{});
             yield return Animate(result.Reaction!=null ? .46f : .36f,t=>
             {
                 float push=heavyHit ? .75f : .5f;
@@ -889,10 +920,11 @@ namespace ProjectDW.Presentation
         }
         Transform MakeSelectionRing(string label,Transform parent,float outer,float inner,Color color)
         {
-            // Expand sideways, retaining the old floor depth beside health/status labels.
+            // The entire contrasted selection stroke fits in the health ring's empty center.
             var outline=MakeHealthRing(label,parent,outer+.025f,inner-.025f,Palette.Ink,out _);
-            outline.localPosition=new Vector3(0,.008f,.04f);
-            outline.localScale=new Vector3(1,1,.78f);
+            outline.localPosition=new Vector3(0,.008f,0);
+            var keyline=MakeHealthRing("Selection keyline",outline,outer+.012f,inner-.012f,Palette.Paper,out _);
+            keyline.localPosition=Vector3.up*.001f;
             var stroke=MakeHealthRing("Selection highlight",outline,outer,inner,color,out _);
             stroke.localPosition=Vector3.up*.002f;
             return outline;
@@ -921,8 +953,8 @@ namespace ProjectDW.Presentation
         }
         void UpdateHealthTrails()
         {
-            foreach(var ring in painterDamageRings) if(ring.State.Advance(Time.unscaledDeltaTime)) DrawDamageRing(ring,.68f,.58f);
-            foreach(var ring in enemyDamageRings) if(ring.State.Advance(Time.unscaledDeltaTime)) DrawDamageRing(ring,.79f,.67f);
+            foreach(var ring in painterDamageRings) if(ring.State.Advance(Time.unscaledDeltaTime)) DrawDamageRing(ring,.77f,.66f);
+            foreach(var ring in enemyDamageRings) if(ring.State.Advance(Time.unscaledDeltaTime)) DrawDamageRing(ring,encounter?.IsBossRound==true ? 1.42f : .79f,encounter?.IsBossRound==true ? 1.31f : .67f);
         }
         public void ShowPainterHealth(CombatModel model,int focused)
         {
@@ -931,23 +963,23 @@ namespace ProjectDW.Presentation
             {
                 if(i>=painterHealthRings.Count)
                 {
-                    var ring=MakeHealthRing("Painter health ring "+i,world,.71f,.55f,Palette.HealthEmpty,out _);
-                    var arc=MakeHealthRing("Painter health arc "+i,ring,.68f,.58f,Palette.Gold,out var mesh);
+                    var ring=MakeHealthRing("Painter health ring "+i,world,.80f,.63f,Palette.HealthEmpty,out _);
+                    var arc=MakeHealthRing("Painter health arc "+i,ring,.77f,.66f,Palette.Gold,out var mesh);
                     arc.localPosition=Vector3.up*.005f;
-                    painterDamageRings.Add(MakeDamageRing("Painter damage trail "+i,ring,.68f,.58f,Palette.Gold));
-                    var selection=MakeSelectionRing("Painter selection "+i,ring,.9f,.80f,PainterSelectionColor);
+                    painterDamageRings.Add(MakeDamageRing("Painter damage trail "+i,ring,.77f,.66f,Palette.Gold));
+                    var selection=MakeSelectionRing("Painter selection "+i,ring,.58f,.41f,PainterSelectionColor);
                     painterHealthRings.Add(ring); painterHealthArcs.Add(arc); painterHealthMeshes.Add(mesh); painterSelections.Add(selection);
                 }
                 var painter=model.Painters[i];
                 var healthRing=painterHealthRings[i];
                 healthRing.SetParent(heroes[i],false); healthRing.localPosition=new Vector3(0,.035f,0);
-                FillRing(painterHealthMeshes[i],painter.Health/(float)PainterState.MaxHealth,.68f,.58f);
+                FillRing(painterHealthMeshes[i],painter.Health/(float)PainterState.MaxHealth,.77f,.66f);
                 var healthColor=painter.Health<=PainterState.MaxHealth/3 ? Palette.PigmentColor(Pigment.Red) : Palette.PigmentColor(painter.Color);
                 painterHealthArcs[i].GetComponent<MeshRenderer>().sharedMaterial=Mat(healthColor);
                 var damage=painterDamageRings[i]; damage.State.SetHealth(painter.Health,PainterState.MaxHealth);
                 healthRing.gameObject.SetActive(model.Phase!=BattlePhase.Setup && (painter.Alive || damage.State.HasTrail));
                 damage.Arc.GetComponent<MeshRenderer>().sharedMaterial=Mat(Palette.HealthTrail(healthColor));
-                DrawDamageRing(damage,.68f,.58f);
+                DrawDamageRing(damage,.77f,.66f);
                 painterSelections[i].gameObject.SetActive(i==index && painter.Alive && !model.Finished && model.Phase!=BattlePhase.RoundCleared);
             }
         }
@@ -955,10 +987,11 @@ namespace ProjectDW.Presentation
         {
             for(int i=0;i<enemyHealthArcs.Count && i<model.Enemies.Count;i++)
             {
-                FillRing(enemyHealthMeshes[i],model.Enemies[i].Health/(float)model.Enemies[i].MaxHealth,.79f,.67f);
+                float outer=model.IsBossRound ? 1.42f : .79f,inner=model.IsBossRound ? 1.31f : .67f;
+                FillRing(enemyHealthMeshes[i],model.Enemies[i].Health/(float)model.Enemies[i].MaxHealth,outer,inner);
                 var damage=enemyDamageRings[i]; damage.State.SetHealth(model.Enemies[i].Health,model.Enemies[i].MaxHealth);
                 damage.Arc.parent.gameObject.SetActive(model.Enemies[i].Alive || damage.State.HasTrail);
-                DrawDamageRing(damage,.79f,.67f);
+                DrawDamageRing(damage,outer,inner);
             }
             var marked=model.Phase==BattlePhase.Enemy ? model.ActingEnemy : model.Target;
             for(int i=0;i<enemySelectionRings.Count;i++)
@@ -994,7 +1027,7 @@ namespace ProjectDW.Presentation
             foreach(var ring in painterDamageRings) { ring.State.Clear(); ring.Arc.gameObject.SetActive(false); }
             foreach(var ring in painterHealthRings) if(ring) { ring.SetParent(world,false); ring.gameObject.SetActive(false); }
             foreach(var hero in heroes) if(hero) Release(hero.gameObject);
-            heroes.Clear(); homes.Clear(); brushes.Clear(); allyEffects.Clear();
+            heroes.Clear(); homes.Clear(); brushes.Clear(); allyEffects.Clear();painterShades.Clear();
             for(int i=0;i<colors.Count;i++)
             {
                 Pigment pigment=colors[i]; Color color=Palette.PigmentColor(pigment);
@@ -1030,6 +1063,23 @@ namespace ProjectDW.Presentation
                 }
                 CreateAllyEffects(hero,i);
                 CreateHurtExpression(doll);
+                var renderers=doll.GetComponentsInChildren<Renderer>(true);
+                var shade=new PainterShade {Renderers=renderers,Colors=new Color[renderers.Length]};
+                for(int r=0;r<renderers.Length;r++)shade.Colors[r]=renderers[r].sharedMaterial.GetColor("_BaseColor");
+                painterShades.Add(shade);
+            }
+        }
+        void ShadePainter(int index,bool inactive,float delta)
+        {
+            if(index>=painterShades.Count)return;
+            var shade=painterShades[index];float previous=shade.Amount;
+            shade.Amount=Mathf.MoveTowards(previous,inactive ? .3f : 0,delta*2);
+            if(Mathf.Approximately(previous,shade.Amount))return;
+            for(int r=0;r<shade.Renderers.Length;r++)if(shade.Renderers[r])
+            {
+                shade.Renderers[r].GetPropertyBlock(shade.Block);
+                shade.Block.SetColor("_BaseColor",Color.Lerp(shade.Colors[r],Palette.Ink,shade.Amount));
+                shade.Renderers[r].SetPropertyBlock(shade.Block);
             }
         }
         void CreateAllyEffects(Transform hero,int index)
@@ -1067,7 +1117,7 @@ namespace ProjectDW.Presentation
             {
                 var point=new Vector3((i-1)*.31f,i==1 ? .18f : 0,-.01f*i);
                 Ellipse("Charge mote outline",effects.Charge,point,new Vector2(.068f,.095f),Palette.Ink,4);
-                Ellipse("Quiet charge mote",effects.Charge,point+Vector3.back*.005f,new Vector2(.05f,.075f),Color.Lerp(Palette.Gold,Palette.Paper,.15f),4);
+                Ellipse("Quiet charge mote",effects.Charge,point+Vector3.back*.005f,new Vector2(.05f,.075f),Color.Lerp(Palette.SkillResource,Palette.Paper,.15f),4);
             }
             effects.Charge.gameObject.SetActive(false);
             allyEffects.Add(effects);
@@ -1088,8 +1138,12 @@ namespace ProjectDW.Presentation
             var point=heroes[painter].position+new Vector3(0,1.08f,-.55f);
             if(defense!=TimingGrade.Miss)
             {
-                feedback?.Emit(ranged ? ImpactShape.Block : ImpactShape.Parry,point,ParryColor,ranged ? .95f : 1.15f);
-                feedback?.KickAs(heroes[painter].GetChild(1),ranged ? .6f : .75f,-1,ranged ? ImpactMotion.Block : ImpactMotion.Parry);
+                bool perfect=defense==TimingGrade.Perfect;
+                float power=(ranged ? .95f : 1.15f)*(perfect ? 1.15f : 1);
+                if(perfect)feedback?.EmitCritical(ranged ? ImpactShape.Block : ImpactShape.Parry,point,ParryColor,power);
+                else feedback?.Emit(ranged ? ImpactShape.Block : ImpactShape.Parry,point,ParryColor,power);
+                feedback?.KickAs(heroes[painter].GetChild(1),(ranged ? .68f : .88f)*(perfect ? 1.2f : 1),-1,ranged ? ImpactMotion.Block : ImpactMotion.Parry);
+                if(!ranged && enemy)feedback?.KickAs(EnemyArt(enemy),perfect ? .95f : .65f,1,ImpactMotion.Counter);
             }
             else if(healthDamage>0)
             {
@@ -1232,6 +1286,10 @@ namespace ProjectDW.Presentation
                 var hero=heroes[i]; if(!hero || hero.childCount<2 || i == attacker || playingEnemyAction) continue;
                 hero.GetChild(1).localPosition=new Vector3(0,.025f*Mathf.Sin(t*2+i),0);
                 hero.GetChild(1).localRotation=Quaternion.Euler(0,0,1.1f*Mathf.Sin(t*1.4f+i));
+                bool rest=encounter!=null && !encounter.Finished && encounter.Phase!=BattlePhase.Enemy && encounter.HasActed(i);
+                float blend=1-Mathf.Exp(-Time.unscaledDeltaTime*18);
+                brushes[i].localPosition=Vector3.Lerp(brushes[i].localPosition,rest ? RestingBrush : HeldBrush,blend);
+                brushes[i].localRotation=Quaternion.Slerp(brushes[i].localRotation,rest ? RestingBrushRotation : Quaternion.identity,blend);
             }
             if(enemy && attacker < 0 && !playingEnemyAction) enemy.localScale=new Vector3(1,1+.015f*Mathf.Sin(t*1.8f),1);
             if(bossBody && !playingEnemyAction && attacker<0)
@@ -1262,7 +1320,8 @@ namespace ProjectDW.Presentation
                 {
                     bool playing=encounter!=null && !encounter.Finished && encounter.Phase!=BattlePhase.RoundCleared;
                     feedback.SetReady(i,heroes[i],playing && encounter.Painters[i].SkillReady);
-                    feedback.SetSpent(i,heroes[i],playing && encounter.Painters[i].Alive && encounter.Phase!=BattlePhase.Enemy && encounter.HasActed(i) && attacker!=i);
+                    feedback.SetSpent(i,heroes[i],playing && encounter.Painters[i].Alive && encounter.Phase!=BattlePhase.Enemy && encounter.HasActed(i) && (attacker!=i || feedback.IsSpent(i)));
+                    ShadePainter(i,playing && encounter.Painters[i].Alive && encounter.Phase!=BattlePhase.Enemy && encounter.HasActed(i) && !encounter.Painters[i].SkillReady && attacker!=i,Time.unscaledDeltaTime);
                 }
                 feedback.Tick(Time.unscaledDeltaTime);
             }
@@ -1270,6 +1329,7 @@ namespace ProjectDW.Presentation
         public void BeginPlayerSwing(Pigment leadColor, EnemyIntent intent,int painterIndex=-1)
         {
             attacker = painterIndex>=0 ? painterIndex : encounter?.DefenderIndex ?? 0;
+            if(attacker>=0 && attacker<brushes.Count)brushes[attacker].localPosition=HeldBrush;
             if (cueSpark) cueSpark.sharedMaterial = Mat(Palette.Gold);
             if (enemy && intent.Guard) enemy.localScale = Vector3.one;
             PosePlayerSwing(0, false);
@@ -1308,6 +1368,9 @@ namespace ProjectDW.Presentation
             if(result.Critical)feedback?.EmitCritical(shape,enemy.TransformPoint(PaintCenter)+Vector3.back*.55f,Palette.PigmentColor(result.Actor),impact);
             else feedback?.Emit(shape,enemy.TransformPoint(PaintCenter)+Vector3.back*.55f,Palette.PigmentColor(result.Actor),impact);
             feedback?.KickAs(EnemyArt(enemy),impact,1,result.Critical ? ImpactMotion.Critical : counter ? ImpactMotion.Counter : ImpactMotion.Hit);
+            // A short local contact hold gives a successful brush strike weight without freezing the game.
+            float hold=result.Critical ? .065f : counter ? .04f : result.Grade==TimingGrade.Good ? .025f : 0;
+            if(hold>0)yield return Animate(hold,t=>{});
             yield return Animate(result.Critical ? .19f : .16f, t =>
             {
                 if (brush) brush.localRotation = Quaternion.Euler(0, 0, -45 - (result.Critical ? 36 : counter ? 28 : 19) * Mathf.SmoothStep(0, 1, t));
@@ -1320,10 +1383,13 @@ namespace ProjectDW.Presentation
                 var hero = heroes[attacker];
                 var start = hero.localPosition;
                 var startRotation = brush.localRotation;
+                var startGrip=brush.localPosition;
+                bool rest=encounter!=null && !encounter.Finished && encounter.Phase!=BattlePhase.Enemy && encounter.HasActed(attacker);
                 yield return Animate(.29f, t =>
                 {
                     hero.localPosition = Vector3.Lerp(start, homes[attacker], Mathf.SmoothStep(0, 1, t));
-                    brush.localRotation = Quaternion.Slerp(startRotation, Quaternion.identity, t);
+                    brush.localRotation = Quaternion.Slerp(startRotation,rest ? RestingBrushRotation : Quaternion.identity,t);
+                    brush.localPosition=Vector3.Lerp(startGrip,rest ? RestingBrush : HeldBrush,t);
                 });
             }
             enemy.localPosition = enemyHome;
@@ -1331,6 +1397,10 @@ namespace ProjectDW.Presentation
             attacker = -1;
         }
 
+        public void ShowSkillContactPaint(TurnResult result,Action<int> onSplashImpact)
+        {
+            if(result.Splashes.Count>0 && enemy)ShowSplashCoats(result,enemy.TransformPoint(PaintCenter),Palette.PigmentColor(result.Actor),onSplashImpact);
+        }
         void ShowSplashCoats(TurnResult result,Vector3 landing,Color paint,Action<int> onSplashImpact)
         {
             float amount=result.Reaction!=null ? (float)result.Reaction.Fullness : Mathf.Clamp01((float)result.IncomingPercent/100);
@@ -1364,7 +1434,7 @@ namespace ProjectDW.Presentation
             }
         }
         public IEnumerator PlayPlayerEffect(TurnResult result, bool applyPaint = true, double paintPercent = 0,
-            Action onTargetImpact=null,Action<int> onSplashImpact=null,Action<int> onAllyImpact=null,Func<int,bool> shouldPreviewStack=null)
+            Action onTargetImpact=null,Action<int> onSplashImpact=null,Action<int> onAllyImpact=null,Func<int,bool> shouldPreviewStack=null,bool primaryDelivered=false)
         {
             if (!world || !enemy) yield break;
             if (impactCue) impactCue.gameObject.SetActive(false);
@@ -1374,6 +1444,12 @@ namespace ProjectDW.Presentation
             var freshColor = Palette.PigmentColor(result.Actor);
             if(result.Strength==PaintStrength.Weak) freshColor=Color.Lerp(freshColor,Palette.Paper,.28f);
             var paintMaterial = PaintMat(color);
+            if(result.Source==AttackSource.Skill && primaryDelivered)
+            {
+                if(result.Splashes.Count>0)yield return PlaySplashReactions(result,onSplashImpact,shouldPreviewStack);
+                yield return PlaySupportTrails(result,enemy.TransformPoint(PaintCenter),onAllyImpact);
+                yield break;
+            }
             if(result.Reaction==null && result.Source!=AttackSource.Skill)
             {
                 onTargetImpact?.Invoke();
@@ -1464,6 +1540,7 @@ namespace ProjectDW.Presentation
             if (!world || !enemy || heroes.Count == 0) yield break;
             playingEnemyAction = true;
             int defender=Mathf.Clamp(defenderIndex,0,heroes.Count-1);
+            if(defender<brushes.Count){brushes[defender].localPosition=HeldBrush;brushes[defender].localRotation=Quaternion.identity;}
             var partyFront = homes[defender];
             bool inkShot = intent.Ranged;
             var strikePosition = partyFront + new Vector3(2.1f, 0, .12f);

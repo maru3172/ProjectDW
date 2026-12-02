@@ -1,0 +1,8 @@
+entries: [{"seq":17,"timestampUtc":"2026-12-02T12:31:56.9373446Z","level":"error","logType":"Error","message":"Assets\\ProjectDW\\Scripts\\Combat\\CombatController.cs(237,25): error CS0136: A local or parameter named 'armor' cannot be declared in this scope because that name is used in an enclosing local scope to define a local or parameter","stackTrace":"","seeded":false},{"seq":18,"timestampUtc":"2026-12-02T12:31:56.9373446Z","level":"error","logType":"Error","message":"Assets\\ProjectDW\\Scripts\\Combat\\CombatModel.cs(514,22): error CS0136: A local or parameter named 'first' cannot be declared in this scope because that name is used in an enclosing local scope to define a local or parameter","stackTrace":"","seeded":false},{"seq":19,"timestampUtc":"2026-12-02T12:32:02.9535738Z","level":"error","logType":"Error","message":"Assets\\ProjectDW\\Scripts\\Combat\\CombatController.cs(237,25): error CS0136: A local or parameter named 'armor' cannot be declared in this scope because that name is used in an enclosing local scope to define a local or parameter","stackTrace":"","seeded":false}]
+cursor: 19
+session: 071ad0fa57e14cdcae7bc1bb0a755a86
+returned: 3
+dropped: false
+reset: false
+counts: {"error":3,"warn":1,"log":15}
+groundTruth: {"sampledUtc":"2026-12-02T12:32:39.03613Z","ageMs":131,"compilationFailed":true,"compiling":false,"consoleErrors":1,"consoleWarnings":0,"consoleLogs":0,"seeded":true}

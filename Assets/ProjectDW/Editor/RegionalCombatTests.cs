@@ -61,6 +61,7 @@ namespace ProjectDW.Editor
                 var burst=Fresh(MapId.MistForest);Set(burst.Enemies[1],"Paint",(Pigment?)Pigment.Red);Set(burst.Enemies[1],"PaintPercent",90d);
                 var plan=Hit(burst,1,source:skill ? AttackSource.Skill : AttackSource.Timed);
                 Check(plan.result.Reaction!=null && burst.Enemies[1].CounterReady,"a planned burst must not remove the telegraph before contact");
+                if(plan.result.Contact!=null)Check(plan.playback.ApplyContact() && burst.Enemies[1].CounterReady,"ordinary contact does not prematurely cancel a stance reserved for the later color burst");
                 Check(plan.playback.ApplyTarget(0) && !burst.Enemies[1].CounterReady && !burst.CanEnemyRiposte(1,0),"100 percent reaction cancels riposte only on delivered impact");
                 Check(burst.Painters[0].Health==24,"a cancelled stance deals no early damage");
             }
@@ -93,7 +94,8 @@ namespace ProjectDW.Editor
             exact.playback.ApplyTarget(0);Check(perfectSnow.Enemies[0].IceArmor==0,"perfect contact visibly breaks armor");
             var burstSnow=Fresh(MapId.Snowfield);Set(burstSnow.Enemies[0],"Paint",(Pigment?)Pigment.Red);Set(burstSnow.Enemies[0],"PaintPercent",90d);
             var burstForest=Fresh(MapId.MistForest);Set(burstForest.Enemies[0],"Paint",(Pigment?)Pigment.Red);Set(burstForest.Enemies[0],"PaintPercent",90d);
-            Check(Hit(burstSnow).result.Outgoing==Hit(burstForest).result.Outgoing,"100 percent bursts bypass armor even without perfect timing");
+            var coldBurst=Hit(burstSnow);var warmBurst=Hit(burstForest);
+            Check(coldBurst.result.Steps[0].Outgoing==warmBurst.result.Steps[0].Outgoing && coldBurst.result.Contact.Result.Outgoing==Math.Max(1,warmBurst.result.Contact.Result.Outgoing-4),"the triggering basic hit pays armor before the separate 100 percent burst bypasses it");
 
             foreach(var grade in new[]{TimingGrade.Good,TimingGrade.Perfect})
             {

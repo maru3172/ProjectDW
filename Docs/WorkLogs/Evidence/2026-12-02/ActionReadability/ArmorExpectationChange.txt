@@ -1,0 +1,5 @@
+error: RUNTIME_EXCEPTION: Runtime Error. InvalidOperationException: 100 percent bursts bypass armor even without perfect timing
+  at ProjectDW.Editor.RegionalCombatTests.<RunAll>g__Check|0_0 (System.Boolean condition, System.String reason, ProjectDW.Editor.RegionalCombatTests+<>c__DisplayClass0_0& ) [0x0001a] in C:\Users\maru3\ProjectDW\Assets\ProjectDW\Editor\RegionalCombatTests.cs:14 
+  at ProjectDW.Editor.RegionalCombatTests.RunAll () [0x00893] in C:\Users\maru3\ProjectDW\Assets\ProjectDW\Editor\RegionalCombatTests.cs:97 
+  at Script+<<Initialize>>d__0.MoveNext () [0x00007] in eval.cs:1 
+  at Unity.Pipeline.Compilation.EvalCodeCompiler.Run (Unity.Pipeline.Compilation.CompilationResult compilation, System.Boolean dryRun, System.Diagnostics.Stopwatch stopwatch, Unity.Pipeline.Telemetry.EvalAnalyticsDetails details) [0x00117] in .\Library\PackageCache\com.unity.pipeline@c0af79690db1\Runtime\Compilation\EvalCodeCompiler.cs:129 

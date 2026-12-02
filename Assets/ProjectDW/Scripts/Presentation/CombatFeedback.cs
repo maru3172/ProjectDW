@@ -28,13 +28,15 @@ namespace ProjectDW.Presentation
             Density=Mathf.Clamp(.2f+.7f*fullness+.1f*cohesion+(Pure ? .1f : 0),.25f,1.15f);
             Depth=Mathf.Clamp01(.2f+.6f*fullness+.1f*cohesion+(Pure ? .1f : 0));
             Speed=.75f+.35f*fullness+(Pure ? .1f : 0);
-            Recoil=.95f+.55f*Concentration+.22f*potency+(Pure ? .18f : 0);
-            Life=.4f+.2f*fullness+(Pure ? .05f : 0);
+            Recoil=.95f+.55f*Concentration+.22f*potency+(Pure ? .40f : 0);
+            Life=.4f+.2f*fullness+(Pure ? .10f : 0);
             Sound=Mathf.Clamp01(.4f+.5f*fullness+(Pure ? .1f : 0));
             Droplets=Mathf.RoundToInt(6+18*fullness+4*cohesion+(Pure ? 6 : 0));
         }
         public Color Tint(Color pigment)
         {
+            Color.RGBToHSV(pigment,out float hue,out float saturation,out float value);
+            if(saturation>.08f)pigment=Color.HSVToRGB(hue,Mathf.Min(.86f,saturation*1.5f+.06f),value);
             var wet=Color.Lerp(Palette.Paper,pigment,.58f+.42f*Depth);
             return Color.Lerp(wet,Palette.Ink,.09f*Depth);
         }
@@ -184,6 +186,7 @@ namespace ProjectDW.Presentation
             if(active && !canvas.Root.gameObject.activeSelf)canvas.Age=0;
             canvas.Root.gameObject.SetActive(active && hero);
         }
+        public bool IsSpent(int index)=>index>=0 && index<spent.Length && spent[index].Root.gameObject.activeSelf;
         public static Mesh CreateStampMesh(int cell,string name)
         {
             var canvas=new Canvas {Mesh=new Mesh {name=name,hideFlags=HideFlags.DontSave}};
@@ -212,6 +215,9 @@ namespace ProjectDW.Presentation
             recoil.Motion=motion;
             bool hurt=motion==ImpactMotion.Hit || motion==ImpactMotion.Critical;
             recoil.Hold=hurt ? Mathf.Lerp(.075f,.115f,Mathf.InverseLerp(.6f,1.8f,power)) : Mathf.Lerp(.018f,.045f,Mathf.InverseLerp(.6f,1.8f,power));
+            if(motion==ImpactMotion.Critical)recoil.Hold+=.035f;
+            if(motion==ImpactMotion.Parry)recoil.Hold+=.035f;
+            if(motion==ImpactMotion.Block)recoil.Hold+=.02f;
             Pose(recoil,1);
         }
         public void Tick(float delta)
@@ -229,27 +235,27 @@ namespace ProjectDW.Presentation
                 if(!canvas.Follow) {canvas.Root.gameObject.SetActive(false);continue;}
                 canvas.Age+=delta;canvas.Clear();float clock=canvas.Age;
                 canvas.Root.position=canvas.Follow.position+new Vector3(0,1.02f,-.42f);canvas.Root.rotation=camera.transform.rotation;
+                bool onlySkill=spent[Array.IndexOf(ready,canvas)].Root.gameObject.activeSelf;
+                float emphasis=onlySkill ? 1.35f : 1;
                 for(int i=0;i<5;i++)
                 {
                     float t=Mathf.Repeat(clock*.28f+i*.2f,1),side=i%2==0 ? -1 : 1;
                     var point=new Vector2(side*(.43f+.06f*Mathf.Sin(clock+i)),-.68f+t*1.55f);
-                    canvas.Stamp(point,new Vector2(.16f,.27f)*(1+.1f*Mathf.Sin(clock*2+i)),side*15,8+i%4,Palette.Alpha(Palette.SkillResource,Mathf.Sin(t*Mathf.PI)*.75f));
+                    canvas.Stamp(point,new Vector2(.16f,.27f)*(1+.1f*Mathf.Sin(clock*2+i)),side*15,8+i%4,Palette.Alpha(Palette.SkillResource,Mathf.Min(1,Mathf.Sin(t*Mathf.PI)*.75f*emphasis)));
                 }
-                canvas.Stamp(new Vector2(-.42f,.02f),new Vector2(.36f,1.5f),-15,9,Palette.Alpha(Palette.SkillResource,.35f));
-                canvas.Stamp(new Vector2(.43f,.05f),new Vector2(.34f,1.45f),12,10,Palette.Alpha(Palette.SkillResource,.32f));
+                canvas.Stamp(new Vector2(-.42f,.02f),new Vector2(.36f,1.5f),-15,9,Palette.Alpha(Palette.SkillResource,.35f*emphasis));
+                canvas.Stamp(new Vector2(.43f,.05f),new Vector2(.34f,1.45f),12,10,Palette.Alpha(Palette.SkillResource,.32f*emphasis));
                 canvas.Upload();
             }
             foreach(var canvas in spent) if(canvas.Root.gameObject.activeSelf)
             {
                 if(!canvas.Follow) {canvas.Root.gameObject.SetActive(false);continue;}
                 canvas.Age+=delta;canvas.Clear();
-                canvas.Root.position=canvas.Follow.position+new Vector3(0,.14f,-.72f);canvas.Root.rotation=camera.transform.rotation;
-                canvas.Stamp(new Vector2(0,-.015f),new Vector2(1.1f,.31f),-9,6,Palette.Alpha(Palette.Ink,.75f));
-                canvas.Stamp(Vector2.zero,new Vector2(1.02f,.24f),-9,6,Palette.Alpha(Palette.Paper,.62f));
-                for(int i=0;i<2;i++)
+                canvas.Root.position=canvas.Follow.position+new Vector3(.15f,.15f,-.76f);canvas.Root.rotation=camera.transform.rotation;
+                if(canvas.Age<.42f)for(int i=0;i<3;i++)
                 {
-                    float t=Mathf.Repeat(canvas.Age*.3f+i*.5f,1);
-                    canvas.Stamp(new Vector2(.4f+i*.07f,.05f+t*.4f),new Vector2(.1f,.14f),i*41,12+i,Palette.Alpha(Palette.Muted,(1-t)*.45f));
+                    float t=canvas.Age/.42f,a=i*2.4f;
+                    canvas.Stamp(new Vector2(Mathf.Cos(a)*(.18f+.3f*t),.04f+Mathf.Sin(a)*(.12f+.2f*t)),new Vector2(.075f,.12f),i*43,8+i,Palette.Alpha(Palette.Paper,(1-t)*.8f));
                 }
                 canvas.Upload();
             }
@@ -353,29 +359,32 @@ namespace ProjectDW.Presentation
                 c.Upload();return;
             }
             // The contact is a dense wet blot, followed by uneven bristle fans and ballistic drops.
-            if(!guard)
+            if(!guard || c.Pure)
             {
                 int core=c.Pure ? 4 : normal ? 1 : skill ? 2 : healing ? 2 : 3;
                 for(int i=0;i<core;i++)
                 {
                     float a=Noise(seed+i*13)*Mathf.PI*2;var point=new Vector2(Mathf.Cos(a),Mathf.Sin(a))*(i*.12f);
                     float spread=(.55f+pop*.85f)*(1-t*.35f)*(i==0 ? 1 : .72f)*(.8f+.2f*c.Density);
+                    if(c.Pure)spread*=1+.14f*Mathf.Exp(-c.Age*14);
                     int cell=healing ? 12+(seed+i)%4 : (seed+i)%4;
                     var ink=dying ? Color.Lerp(Palette.Ink,c.Color,.16f+i*.16f) : c.Color;
-                    Stamp(point+new Vector2(.025f,-.025f),Vector2.one*spread*1.09f,tilt+i*73,cell,Palette.Alpha(Color.Lerp(ink,Palette.Ink,.35f),fade*.7f));
-                    Stamp(point,Vector2.one*spread,tilt+i*73,cell,Palette.Alpha(ink,Mathf.Min(1,fade*(.75f+.5f*c.Density))));
+                    float twist=tilt+(Noise(seed+i*47)-.5f)*230;
+                    var lobe=new Vector2(spread,spread*(.8f+Noise(seed+i*19)*.38f));
+                    Stamp(point+new Vector2(.025f,-.025f),lobe*1.09f,twist,cell,Palette.Alpha(Color.Lerp(ink,Palette.Ink,.35f),fade*.7f));
+                    Stamp(point,lobe,twist,cell,Palette.Alpha(ink,Mathf.Min(1,fade*(.75f+.5f*c.Density))));
                 }
             }
             int fans=normal ? 1 : skill ? 2 : guard ? 3 : 4;
             for(int i=0;i<fans;i++)
             {
-                float n=Noise(seed+i*29),angle=tilt+(i-fans*.5f)*48;
+                float n=Noise(seed+i*29),angle=tilt+(n-.5f)*150;
                 var position=new Vector2((n-.5f)*.3f,(Noise(seed+i*17)-.5f)*.28f);
                 var scale=new Vector2((normal ? 1.6f : skill ? 1.9f : 1.5f)*(.7f+.3f*pop),.48f*(1-t*.5f));
                 int cell=4+(seed+i)%4;
-                if(piercing) {angle=c.Shape==ImpactShape.Pierce ? tilt*.3f : -48+i*45;scale=new Vector2((c.Shape==ImpactShape.Pierce ? 2.6f : 1.8f)*pop,.38f);cell=8+(seed+i)%4;position.x+=c.Shape==ImpactShape.Pierce ? t*.55f : 0;}
+                if(piercing) {angle=c.Shape==ImpactShape.Pierce ? tilt*.3f : -48+i*45+(n-.5f)*28;scale=new Vector2((c.Shape==ImpactShape.Pierce ? 2.6f : 1.8f)*pop*(.9f+n*.2f),.38f);cell=8+(seed+i)%4;position.x+=c.Shape==ImpactShape.Pierce ? t*.55f : 0;}
                 else if(fire){angle=70+n*35;scale=new Vector2(.8f+pop*.7f,.45f);position.y+=t*.65f;cell=8+(seed+i)%4;}
-                else if(roots){angle=-65+i*43+t*25;float radius=c.Shape==ImpactShape.Snare ? Mathf.Lerp(.8f,.18f,pop) : Mathf.Lerp(.2f,.75f,pop);position=new Vector2(Mathf.Sin(i*2.4f)*radius,-.15f);scale=new Vector2(1.1f,.48f);}
+                else if(roots){angle=-65+i*43+t*25+(n-.5f)*24;float radius=c.Shape==ImpactShape.Snare ? Mathf.Lerp(.8f,.18f,pop) : Mathf.Lerp(.2f,.75f,pop);position=new Vector2(Mathf.Sin(i*2.4f+n*.4f)*radius,-.15f);scale=new Vector2(.9f+n*.35f,.48f);}
                 else if(c.Shape==ImpactShape.Wave){angle=-18+i*12;position=new Vector2(-.35f+pop*.45f,(i-fans*.5f)*.18f);scale=new Vector2(1.8f+.3f*pop,.55f);cell=i%2==0 ? 5 : 7;}
                 else if(healing){angle=n*360+t*35;position.y+=t*.45f;scale=Vector2.one*(.55f+.35f*pop);cell=12+(seed+i)%4;}
                 else if(guard){angle=-80+i*80;position=new Vector2(Mathf.Sin(i*2.1f)*.53f,Mathf.Cos(i*2.1f)*.45f);scale=new Vector2(1.25f,.42f);}
@@ -386,6 +395,25 @@ namespace ProjectDW.Presentation
                 Stamp(position,scale,angle,cell,c.HasMix && !guard ? Palette.Alpha(PigmentTint(i,fans),fade) : i%2==0 ? color : light);
             }
             int count=c.HasMix ? c.Droplets : normal ? 9 : skill ? 16 : guard ? 10 : 24;
+            if(c.Pure && c.Age>.07f)
+            {
+                // One concentrated burst pushes a short, irregular crown of heavy paint outward.
+                float wave=Mathf.Clamp01((c.Age-.07f)/.24f),crown=Mathf.Sin(wave*Mathf.PI)*(1-wave*.4f);
+                for(int i=0;i<6;i++)
+                {
+                    float a=Noise(seed+i*61)*Mathf.PI*2;var d=new Vector2(Mathf.Cos(a),Mathf.Sin(a));
+                    var point=d*(.28f+wave*(.65f+Noise(seed+i*43)*.25f));point.y-=wave*wave*.2f;
+                    Stamp(point,new Vector2(.20f,.48f)*(.75f+Noise(seed+i*17)*.3f),a*Mathf.Rad2Deg-90,8+i%4,Palette.Alpha(c.BaseTint,crown*.9f));
+                }
+            }
+            if(!guard && !healing && !dying)
+                for(int i=0;i<(normal ? 2 : skill ? 3 : 5);i++)
+                {
+                    float a=Noise(seed+i*41+7)*Mathf.PI*2;
+                    var d=new Vector2(Mathf.Cos(a),Mathf.Sin(a));
+                    var point=d*(.12f+pop*(.35f+Noise(seed+i*23)*.32f));point.y-=t*t*.3f;
+                    Stamp(point,new Vector2(.07f,.22f+.18f*(1-pop))*(1-t*.6f),a*Mathf.Rad2Deg-90,9,Palette.Alpha(PigmentTint(i,5),fade*.6f));
+                }
             for(int i=0;i<count;i++)
             {
                 float n=Noise(seed+i*37+11),a=Noise(seed+i*71+3)*Mathf.PI*2;

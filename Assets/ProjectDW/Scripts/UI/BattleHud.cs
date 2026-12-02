@@ -45,6 +45,7 @@ namespace ProjectDW.UI
         readonly UnityEngine.UI.Image[] stackSwatches = new UnityEngine.UI.Image[3];
         readonly UnityEngine.UI.Image[] paintFills = new UnityEngine.UI.Image[3];
         readonly float[] paintShown=new float[3],paintGoals=new float[3];
+        readonly float[] paintImpactStarts=new float[3],paintImpactAges={1,1,1};
         readonly EnemyState[] paintOwners=new EnemyState[3];
         readonly UnityEngine.UI.Button[] partyCards=new UnityEngine.UI.Button[4];
         readonly UnityEngine.UI.Image[] chargeFills=new UnityEngine.UI.Image[4];
@@ -295,7 +296,7 @@ namespace ProjectDW.UI
                 }
                 bool stackVisible=visible && model.Enemies[i].Alive && !controller.Stage.IsStackHidden(i);
                 if(i<model.Enemies.Count && !ReferenceEquals(paintOwners[i],model.Enemies[i]))
-                { paintOwners[i]=model.Enemies[i]; paintShown[i]=paintGoals[i]=0; }
+                { paintOwners[i]=model.Enemies[i]; paintShown[i]=paintGoals[i]=0;paintImpactAges[i]=1; }
                 var layers=stackVisible ? model.Enemies[i].PaintLayers : null;
                 double percent=0; if(layers!=null) foreach(var layer in layers) percent+=layer.Percent;
                 bool painted=stackVisible && layers!=null && percent>0;
@@ -430,6 +431,7 @@ namespace ProjectDW.UI
         }
         public void ShowImpact(TurnResult result,bool includeRecipients=true)
         {
+            StartPaintImpact(result.TargetIndex);
             string effect="";
             if(result.Recipe!=null)
             {
@@ -448,13 +450,13 @@ namespace ProjectDW.UI
             if(result.Source==AttackSource.Counter) effect=string.IsNullOrEmpty(effect) ? "반격" : "반격 · "+effect;
             if(result.Reaction!=null && !result.Reaction.IsPure)
                 effect+=(effect.Length>0 ? "\n" : "")+$"{Expeditions.ColorName(result.Reaction.BaseColor)}·{Expeditions.ColorName(result.Reaction.FinishColor)} 잔향";
-            if(result.Source==AttackSource.Skill) effect=controller.Model.Painters[result.ActorIndex].Definition.SkillName+"\n"+effect;
+            if(result.Source==AttackSource.Skill && result.Reaction==null) effect="스킬 효과 · "+controller.Model.Painters[result.ActorIndex].Definition.SkillName;
             if(includeRecipients && result.Splashes!=null && result.Splashes.Count>0)
             {
                 effect+=(effect.Length>0 ? "\n" : "")+"전체 번짐!";
-                foreach(var splash in result.Splashes) ShowSplashImpact(splash,result.Critical);
+                foreach(var splash in result.Splashes) ShowSplashImpact(splash);
             }
-            ShowHit(result.TargetIndex,effect,result.Outgoing,result.Critical);
+            ShowHit(result.TargetIndex,effect,result.Outgoing,result.Critical && result.Reaction==null && result.Source!=AttackSource.Skill);
         }
         public void ShowPassive(int painter)
         {
@@ -491,11 +493,12 @@ namespace ProjectDW.UI
             shieldDamageFills[index].gameObject.SetActive(trail.HasTrail);
             if(!trail.HasTrail && current<=0) shieldCapacities[index]=0;
         }
-        public void ShowSplashImpact(SplashImpact splash,bool critical=false)
+        public void ShowSplashImpact(SplashImpact splash)
         {
+            StartPaintImpact(splash.TargetIndex);
             spreadAge=0;
             var label=spreadLabels[splash.TargetIndex];
-            label.text=(critical ? "<b>Perfect!</b>\n" : "")+(splash.Reaction!=null ? splash.Reaction.Recipe.Name+" 연쇄!\n" : "")+$"{splash.Damage} 피해";
+            label.text=(splash.Reaction!=null ? splash.Reaction.Recipe.Name+" 연쇄!\n" : "")+$"{splash.Damage} 피해";
             label.gameObject.SetActive(true);
         }
         void ShowAllyEffect(int index,string text,Color color)
@@ -503,6 +506,17 @@ namespace ProjectDW.UI
             allyEffectAges[index]=0;
             allyEffectLabels[index].text=text; allyEffectLabels[index].color=color;
             allyEffectLabels[index].gameObject.SetActive(true);
+        }
+        void StartPaintImpact(int index)
+        {
+            if(index<0 || index>=paintShown.Length || controller.Stage.IsStackHidden(index))return;
+            if(controller.Stage.TryGetStackPreview(index,out _,out float fill))
+            {paintShown[index]=paintGoals[index]=fill;paintFills[index].rectTransform.anchorMax=new Vector2(fill,1);return;}
+            float goal=Mathf.Clamp01((float)(controller.Model.Enemies[index].PaintPercent/100));
+            if(goal<=paintShown[index])return;
+            paintGoals[index]=goal;paintShown[index]=Mathf.Lerp(paintShown[index],goal,.22f);
+            paintImpactStarts[index]=paintShown[index];paintImpactAges[index]=0;
+            paintFills[index].rectTransform.anchorMax=new Vector2(paintShown[index],1);
         }
         public void ShowCounter(int target,int damage) => ShowHit(target,"반격",damage);
         void ShowHit(int target,string effect,int damage,bool critical=false)
@@ -523,7 +537,13 @@ namespace ProjectDW.UI
             }
             if(!controller.Paused) for(int i=0;i<paintFills.Length;i++)
             {
-                paintShown[i]=Mathf.MoveTowards(paintShown[i],paintGoals[i],Time.unscaledDeltaTime*1.65f);
+                if(paintImpactAges[i]<.12f)
+                {
+                    paintImpactAges[i]+=Time.unscaledDeltaTime;
+                    float t=Mathf.Clamp01(paintImpactAges[i]/.12f);
+                    paintShown[i]=Mathf.Lerp(paintImpactStarts[i],paintGoals[i],1-Mathf.Pow(1-t,3));
+                }
+                else paintShown[i]=Mathf.MoveTowards(paintShown[i],paintGoals[i],Time.unscaledDeltaTime*1.65f);
                 paintFills[i].rectTransform.anchorMax=new Vector2(paintShown[i],1);
             }
             for(int i=0;i<paintFills.Length;i++) if(controller.Stage.TryGetStackPreview(i,out var reaction,out float fill))
@@ -595,7 +615,7 @@ namespace ProjectDW.UI
                 rect.anchorMin=rect.anchorMax=new Vector2(.5f,.5f);
                 bool boss=controller.Model.IsBossRound;
                 rect.sizeDelta=new Vector2(boss ? 180 : 126,42);
-                rect.anchoredPosition=Project(boss ? controller.Stage.EnemyLabelPosition(i) : controller.Stage.EnemyFootPosition(i));
+                rect.anchoredPosition=Project(boss ? controller.Stage.EnemyLabelPosition(i) : controller.Stage.EnemyFootPosition(i))+(boss ? Vector2.zero : Vector2.down*40);
             }
             if(!controller.Paused) spreadAge+=Time.unscaledDeltaTime;
             for(int i=0;i<spreadLabels.Length;i++) if(spreadLabels[i].gameObject.activeSelf)
