@@ -171,6 +171,7 @@ namespace ProjectDW.Presentation
         public Vector3 EnemyStackPosition(int index) => index >= 0 && index < enemyRoots.Count ? enemyRoots[index].position + Vector3.up*(encounter!=null && encounter.IsBossRound ? 3.1f : 1.95f) : Vector3.zero;
         static readonly Color EnemyPaint = Palette.Hex("#35263F");
         static readonly Color ParryColor = Palette.Hex("#B9E3EE");
+        static readonly Color PainterSelectionColor = Palette.Hex("#FF3BA7");
         static readonly Vector3 PaintCenter = new Vector3(.34f, 1.03f, -.18f);
         public Camera StageCamera => stageCamera;
         public int HeroCount => heroes.Count;
@@ -387,7 +388,7 @@ namespace ProjectDW.Presentation
             for(int i=first.childCount-1;i>=0;i--)
             {
                 var child=first.GetChild(i);
-                if(child.name!="Minion health ring" && child.name!="Encounter appearance") continue;
+                if(child.name!="Minion health ring" && child.name!="Encounter appearance" && child.name!="Target outline") continue;
                 child.name="Retired encounter decoration";
                 child.gameObject.SetActive(false); Release(child.gameObject);
             }
@@ -430,10 +431,9 @@ namespace ProjectDW.Presentation
                     arc.localPosition=Vector3.up*.005f;
                     enemyDamageRings.Add(MakeDamageRing("Minion damage trail",ring,.79f,.67f,Palette.PigmentColor(Pigment.Red)));
                     enemyHealthArcs.Add(arc); enemyHealthMeshes.Add(mesh);
-                    var selection=MakeHealthRing("Target outline",ring,.87f,.84f,Palette.Gold,out _);
-                    selection.localPosition=Vector3.up*.006f;
-                    enemySelectionRings.Add(selection);
+                    enemySelectionRings.Add(MakeSelectionRing("Target outline",ring,1.02f,.91f,Palette.Gold));
                 }
+                else enemySelectionRings.Add(MakeSelectionRing("Target outline",root,1.55f,1.41f,Palette.Gold));
             }
             SelectEnemy(model.TargetIndex);
             BuildPaintVisuals();
@@ -770,6 +770,16 @@ namespace ProjectDW.Presentation
             root.gameObject.AddComponent<MeshRenderer>().sharedMaterial=Mat(color);
             return root;
         }
+        Transform MakeSelectionRing(string label,Transform parent,float outer,float inner,Color color)
+        {
+            // Expand sideways, retaining the old floor depth beside health/status labels.
+            var outline=MakeHealthRing(label,parent,outer+.025f,inner-.025f,Palette.Ink,out _);
+            outline.localPosition=new Vector3(0,.008f,.04f);
+            outline.localScale=new Vector3(1,1,.78f);
+            var stroke=MakeHealthRing("Selection highlight",outline,outer,inner,color,out _);
+            stroke.localPosition=Vector3.up*.002f;
+            return outline;
+        }
         DamageRing MakeDamageRing(string label,Transform parent,float outer,float inner,Color color)
         {
             var arc=MakeHealthRing(label,parent,outer,inner,Palette.HealthTrail(color),out var mesh);
@@ -808,8 +818,7 @@ namespace ProjectDW.Presentation
                     var arc=MakeHealthRing("Painter health arc "+i,ring,.68f,.58f,Palette.Gold,out var mesh);
                     arc.localPosition=Vector3.up*.005f;
                     painterDamageRings.Add(MakeDamageRing("Painter damage trail "+i,ring,.68f,.58f,Palette.Gold));
-                    var selection=MakeHealthRing("Painter selection "+i,ring,.77f,.74f,Palette.Gold,out _);
-                    selection.localPosition=Vector3.up*.006f;
+                    var selection=MakeSelectionRing("Painter selection "+i,ring,.9f,.80f,PainterSelectionColor);
                     painterHealthRings.Add(ring); painterHealthArcs.Add(arc); painterHealthMeshes.Add(mesh); painterSelections.Add(selection);
                 }
                 var painter=model.Painters[i];
@@ -822,7 +831,7 @@ namespace ProjectDW.Presentation
                 healthRing.gameObject.SetActive(model.Phase!=BattlePhase.Setup && (painter.Alive || damage.State.HasTrail));
                 damage.Arc.GetComponent<MeshRenderer>().sharedMaterial=Mat(Palette.HealthTrail(healthColor));
                 DrawDamageRing(damage,.68f,.58f);
-                painterSelections[i].gameObject.SetActive(i==index && !model.Finished && model.Phase!=BattlePhase.RoundCleared);
+                painterSelections[i].gameObject.SetActive(i==index && painter.Alive && !model.Finished && model.Phase!=BattlePhase.RoundCleared);
             }
         }
         public void ShowEnemyHealth(CombatModel model)
@@ -833,8 +842,10 @@ namespace ProjectDW.Presentation
                 var damage=enemyDamageRings[i]; damage.State.SetHealth(model.Enemies[i].Health,model.Enemies[i].MaxHealth);
                 damage.Arc.parent.gameObject.SetActive(model.Enemies[i].Alive || damage.State.HasTrail);
                 DrawDamageRing(damage,.79f,.67f);
-                enemySelectionRings[i].gameObject.SetActive(i==model.TargetIndex);
             }
+            var marked=model.Phase==BattlePhase.Enemy ? model.ActingEnemy : model.Target;
+            for(int i=0;i<enemySelectionRings.Count;i++)
+                enemySelectionRings[i].gameObject.SetActive(model.Enemies[i].Alive && ReferenceEquals(model.Enemies[i],marked) && !model.Finished && model.Phase!=BattlePhase.RoundCleared && model.Phase!=BattlePhase.Setup);
         }
         void Shadow(Transform parent,float width)
         {

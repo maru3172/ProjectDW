@@ -15,6 +15,13 @@ namespace ProjectDW.UI
         [SerializeField] Sprite panelSprite;
         CombatController controller;
         TMP_Text actionFocus;
+        RectTransform turnPanel,turnIntro,turnIntroPaper;
+        TMP_Text turnLabel,turnDetail,turnIntroLabel,turnIntroDetail;
+        CanvasGroup turnIntroGroup;
+        EnemyState turnEncounter;
+        int announcedRound=-1,announcedTurn=-1;
+        const float TurnIntroHold=1.15f,TurnIntroDuration=2.1f;
+        float turnIntroAge=TurnIntroDuration;
         RectTransform targetMarker;
         TargetArrow targetArrow;
         readonly UnityEngine.UI.Button[] enemyTargets = new UnityEngine.UI.Button[3];
@@ -198,6 +205,7 @@ namespace ProjectDW.UI
             impactLabel.rectTransform.sizeDelta=new Vector2(360,125);
             impactLabel.outlineColor=Palette.Ink; impactLabel.outlineWidth=.18f;
             impactLabel.gameObject.SetActive(false);
+            BuildTurnDisplay(root);
             endPanel=Panel("End screen",root,new Vector2(.29f,.38f),new Vector2(.71f,.63f),Palette.Paper).rectTransform;
             endTitle=Label("End title",endPanel,new Vector2(.05f,.57f),new Vector2(.95f,.94f),"",34,Palette.Wine,TextAlignmentOptions.Center);
             continueButton=Button("Continue",endPanel,new Vector2(.08f,.30f),new Vector2(.92f,.52f),"",Palette.Gold,controller.Proceed,out continueLabel);
@@ -214,6 +222,8 @@ namespace ProjectDW.UI
             var model=controller.Model;
             bool choosing=model.Phase==BattlePhase.Choose;
             bool end=model.Finished || model.Phase==BattlePhase.RoundCleared;
+            RefreshTurnDisplay(model);
+            actionFocus.transform.parent.gameObject.SetActive(!choosing && model.Phase!=BattlePhase.Setup && !end);
             for(int i=0;i<painterHealthLabels.Length;i++)
             {
                 bool visible=i<model.Painters.Count && model.Phase!=BattlePhase.Setup;
@@ -324,6 +334,78 @@ namespace ProjectDW.UI
             continueLabel.text=model.Phase==BattlePhase.RoundCleared ? "다음 라운드" : "다시 도전";
             pausePanel.gameObject.SetActive(controller.Paused);
         }
+        void BuildTurnDisplay(Transform root)
+        {
+            turnPanel=Panel("Current turn panel",root,new Vector2(.035f,.89f),new Vector2(.205f,.975f),Palette.Wine).rectTransform;
+            var cornerPaper=Panel("Current turn sketchbook paper",turnPanel,new Vector2(.018f,.05f),new Vector2(.982f,.95f),Palette.Paper).rectTransform;
+            turnLabel=Label("Current turn number",cornerPaper,new Vector2(.08f,.32f),new Vector2(.92f,.89f),"",29,Palette.Ink,TextAlignmentOptions.Center);
+            turnLabel.fontStyle=FontStyles.Bold;
+            turnDetail=Label("Current turn phase",cornerPaper,new Vector2(.08f,.025f),new Vector2(.92f,.36f),"",16,Palette.Wine,TextAlignmentOptions.Center);
+            AddSketchbookBinding(turnPanel,4);
+            turnIntro=Rect("Turn start announcement",root,new Vector2(.36f,.43f),new Vector2(.64f,.57f));
+            turnIntroGroup=turnIntro.gameObject.AddComponent<CanvasGroup>();
+            turnIntroGroup.blocksRaycasts=false; turnIntroGroup.interactable=false;
+            Panel("Sketchbook cover",turnIntro,new Vector2(-.012f,-.025f),new Vector2(1.012f,1.025f),Palette.Wine);
+            Panel("Next sketchbook sheet",turnIntro,new Vector2(.008f,.01f),new Vector2(.992f,.98f),Palette.Hex("#E9DFC9"));
+            turnIntroPaper=Panel("Turn announcement paper",turnIntro,Vector2.zero,Vector2.one,Palette.Paper).rectTransform;
+            turnIntroPaper.pivot=new Vector2(.5f,1);
+            turnIntroPaper.offsetMin=turnIntroPaper.offsetMax=Vector2.zero;
+            for(int line=0;line<3;line++)
+            {
+                float y=.24f+line*.23f;
+                Panel("Sketchbook ruled line "+line,turnIntroPaper,new Vector2(.08f,y),new Vector2(.92f,y+.008f),Palette.Alpha(Palette.Muted,.18f));
+            }
+            turnIntroLabel=Label("Turn start number",turnIntroPaper,new Vector2(.08f,.33f),new Vector2(.92f,.88f),"",48,Palette.Ink,TextAlignmentOptions.Center);
+            turnIntroLabel.fontStyle=FontStyles.Bold;
+            turnIntroDetail=Label("Turn start detail",turnIntroPaper,new Vector2(.08f,.1f),new Vector2(.92f,.35f),"",19,Palette.Wine,TextAlignmentOptions.Center);
+            AddSketchbookBinding(turnIntro,7);
+            StopTurnIntro();
+        }
+        void AddSketchbookBinding(RectTransform book,int rings)
+        {
+            var rail=Rect("Sketchbook spiral binding",book,new Vector2(.08f,.9f),new Vector2(.92f,1.1f));
+            var binding=rail.gameObject.AddComponent<SketchbookBinding>();
+            binding.color=Palette.Ink; binding.raycastTarget=false; binding.SetRings(rings);
+        }
+        void RefreshTurnDisplay(CombatModel model)
+        {
+            bool visible=model.Phase!=BattlePhase.Setup;
+            turnPanel.gameObject.SetActive(visible);
+            if(!visible)
+            { StopTurnIntro(); turnEncounter=null; announcedRound=announcedTurn=-1; return; }
+            turnLabel.text=$"{model.BattleTurn+1}턴";
+            string phase=model.Phase==BattlePhase.Enemy ? "적 차례" : model.Finished ? "원정 종료" : model.Phase==BattlePhase.RoundCleared ? "라운드 완료" : "플레이어 차례";
+            turnDetail.text=$"{model.Round}라운드 · {phase}";
+            turnDetail.color=model.Phase==BattlePhase.Enemy ? Palette.Wine : Palette.Ink;
+            var encounter=model.Enemies.Count>0 ? model.Enemies[0] : null;
+            if(model.Phase==BattlePhase.Choose && (announcedRound!=model.Round || announcedTurn!=model.BattleTurn || !ReferenceEquals(turnEncounter,encounter)))
+            {
+                announcedRound=model.Round; announcedTurn=model.BattleTurn; turnEncounter=encounter;
+                turnIntroLabel.text=turnLabel.text; turnIntroDetail.text=$"{model.Round}라운드 · 플레이어 턴";
+                turnIntroAge=0; turnIntroGroup.alpha=1;
+                turnIntroPaper.localRotation=Quaternion.identity; turnIntroPaper.localScale=Vector3.one;
+                turnIntro.localScale=Vector3.one; turnIntro.anchoredPosition=Vector2.zero;
+                turnIntro.gameObject.SetActive(true);
+            }
+            else if(model.Phase!=BattlePhase.Choose) StopTurnIntro();
+        }
+        void StopTurnIntro()
+        {
+            turnIntroAge=TurnIntroDuration; turnIntroGroup.alpha=0;
+            turnIntro.gameObject.SetActive(false);
+        }
+        void AdvanceTurnIntro()
+        {
+            if(controller.Paused || !turnIntro.gameObject.activeSelf) return;
+            turnIntroAge+=Mathf.Min(Time.unscaledDeltaTime,.05f);
+            float exit=Mathf.SmoothStep(0,1,Mathf.InverseLerp(TurnIntroHold,TurnIntroDuration,turnIntroAge));
+            float fade=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.15f,.94f,exit));
+            turnIntroGroup.alpha=1-fade;
+            turnIntro.localScale=Vector3.one; turnIntro.anchoredPosition=Vector2.zero;
+            turnIntroPaper.localRotation=Quaternion.Euler(-96*exit,0,0);
+            turnIntroPaper.localScale=Vector3.one;
+            if(turnIntroAge>=TurnIntroDuration) StopTurnIntro();
+        }
         void UpdateEnemyHealth(int index,EnemyState enemy)
         {
             var trail=enemyHealthTrails[index];
@@ -422,6 +504,7 @@ namespace ProjectDW.UI
         void LateUpdate()
         {
             if(!controller || !canvas) return;
+            AdvanceTurnIntro();
             if(!controller.Paused) for(int i=0;i<shieldTrails.Length;i++) if(shieldTrails[i].Advance(Time.unscaledDeltaTime))
             {
                 DrawShield(i);

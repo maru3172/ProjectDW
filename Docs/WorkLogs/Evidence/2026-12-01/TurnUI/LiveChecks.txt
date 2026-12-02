@@ -1,0 +1,3 @@
+result: PASS: turn-start center and persistent-left HUD
+checks: 33
+cases: ["initial center, fade, persistent left, pause, no input capture or clipping","same-turn ordinary/extra skill does not replay; enemy phase retains turn one; next actual player turn announces two","timing/resolve hides center; new round announces round two, turn one","retry/encounter identity, multi-digit text, setup cleanup"]

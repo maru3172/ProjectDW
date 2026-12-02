@@ -34,6 +34,38 @@ namespace ProjectDW.Editor
                 Check(!m.TryResolve(grade,out _),"impact cannot resolve twice"); return result;
             }
             void Finish(CombatModel m) => Check(m.CompletePlayerAction(),"complete player presentation");
+            var turnCounter=Fresh(0,3,6,9);
+            Check(turnCounter.BattleTurn==0 && turnCounter.Turn==0,"battle starts on displayed turn one");
+            for(int round=1;round<=3;round++)
+            {
+                int start=turnCounter.BattleTurn;
+                string openingIntent=turnCounter.IsBossRound ? CombatModel.EnemyIntents[0].Name : "잉크 튀기기";
+                Check(turnCounter.Turn==0 && turnCounter.Intent.Name==openingIntent,"round-local enemy pattern still restarts");
+                for(int slot=0;slot<4;slot++)
+                {
+                    Check(turnCounter.SelectPainter(slot) && turnCounter.Wait(),"prepare completed player turn");
+                    Finish(turnCounter);
+                }
+                if(turnCounter.Phase==BattlePhase.Choose) Check(turnCounter.EndPlayerTurn(),"close player turn");
+                while(turnCounter.Phase==BattlePhase.Enemy)
+                {
+                    Check(turnCounter.BattleTurn==start,"each enemy action retains the current turn");
+                    Check(turnCounter.ApplyEnemyAction(TimingGrade.Miss) && turnCounter.CompleteResolution(),"complete enemy action");
+                }
+                Check(turnCounter.BattleTurn==start+1 && turnCounter.Turn==1,"only next player turn increments both counters");
+                for(int enemy=0;enemy<turnCounter.Enemies.Count;enemy++) Set(turnCounter.Enemies[enemy],"Health",enemy==0 ? 1 : 0);
+                Check(turnCounter.SelectTarget(0),"select last live enemy"); Hit(turnCounter,0); Finish(turnCounter);
+                Check(turnCounter.BattleTurn==start+1,"round or battle finish preserves the last turn");
+                if(round<3)
+                {
+                    Check(turnCounter.AdvanceRound() && turnCounter.BattleTurn==start+2 && turnCounter.Turn==0,"new round continues the battle count without changing enemy cadence");
+                }
+            }
+            Check(turnCounter.Phase==BattlePhase.Won && turnCounter.BattleTurn==5,"three rounds finish on displayed turn six");
+            Check(!turnCounter.AdvanceRound() && turnCounter.BattleTurn==5,"finished battle cannot add another turn");
+            Check(turnCounter.Restart(false) && turnCounter.BattleTurn==0,"retry resets the battle counter");
+            Set(turnCounter,"BattleTurn",7); Set(turnCounter,"Phase",BattlePhase.Lost);
+            Check(turnCounter.BattleTurn==7 && turnCounter.Restart(true) && turnCounter.BattleTurn==0,"loss retains count until returning to formation");
             Check(PainterRoster.All.Count==18 && PainterRoster.All.Select(p=>p.Id).Distinct().Count()==18,"eighteen distinct characters");
             Check(PainterRoster.All.Select(p=>p.Passive).Distinct().Count()==18 && PainterRoster.All.All(p=>!string.IsNullOrEmpty(p.SkillName) && !string.IsNullOrEmpty(p.PassiveDescription)),"every character has a distinct passive and named skill");
             var setup=new CombatModel();

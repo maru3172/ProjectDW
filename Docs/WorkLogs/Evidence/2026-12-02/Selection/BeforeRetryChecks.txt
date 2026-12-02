@@ -1,0 +1,4 @@
+result: PASS: selection visibility, tracking and HUD separation
+checks: 33
+screen: {"width":784,"height":464}
+footprints: [{"ring":"Painter selection 0","width":84.2105942,"oldWidth":70.0996,"frontY":174.66748,"oldFrontY":173.645142},{"ring":"Painter selection 1","width":84.21059,"oldWidth":70.0995941,"frontY":162.00531,"oldFrontY":160.982971},{"ring":"Painter selection 2","width":84.21057,"oldWidth":70.0996246,"frontY":174.66748,"oldFrontY":173.645142},{"ring":"Painter selection 3","width":84.21057,"oldWidth":70.09961,"frontY":162.00531,"oldFrontY":160.982971},{"ring":"Target outline","width":95.13519,"oldWidth":79.20343,"frontY":180.01091,"oldFrontY":178.921036},{"ring":"Target outline","width":95.13519,"oldWidth":79.20349,"frontY":184.759216,"oldFrontY":183.669357}]

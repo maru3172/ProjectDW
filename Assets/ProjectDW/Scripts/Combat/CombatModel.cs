@@ -265,6 +265,8 @@ namespace ProjectDW.Combat
         public bool IsBossRound => Round == 3;
         public int ActionsRemaining => painters.FindAll(p => p.Alive && !acted.Contains(p.Definition.Id)).Count;
         public int Turn { get; private set; }
+        // Zero-based across all rounds; Turn remains round-local for enemy patterns.
+        public int BattleTurn { get; private set; }
         public bool Exposed => Target?.Exposed ?? false;
         public EnemyIntent Intent => IntentFor(Phase == BattlePhase.Enemy ? enemyCursor : TargetIndex);
         public EnemyIntent IntentFor(int index)
@@ -692,7 +694,7 @@ namespace ProjectDW.Combat
             {
                 int next = enemies.FindIndex(enemyCursor + 1, e => e.Alive);
                 if (next >= 0) { enemyCursor = next; PickDefender(); enemyActionApplied = false; return true; }
-                Turn++; acted.Clear();
+                Turn++; BattleTurn++; acted.Clear();
                 foreach(var painter in painters) painter.Shield=0;
                 foreach (var enemy in enemies) { enemy.Stopped = false; enemy.DamageReduction=0; }
                 if (!Target.Alive) TargetIndex = enemies.FindIndex(e => e.Alive);
@@ -703,7 +705,7 @@ namespace ProjectDW.Combat
         public bool AdvanceRound()
         {
             if (Phase != BattlePhase.RoundCleared) return false;
-            Round++; foreach(var painter in painters) if(painter.Alive) painter.Health = Math.Min(PainterState.MaxHealth,painter.Health + 8);
+            Round++; BattleTurn++; foreach(var painter in painters) if(painter.Alive) painter.Health = Math.Min(PainterState.MaxHealth,painter.Health + 8);
             ResetRound(); Phase = BattlePhase.Choose; return true;
         }
         public bool Restart(bool editPalette)
@@ -715,6 +717,7 @@ namespace ProjectDW.Combat
         {
             painters.Clear(); foreach(var id in party) painters.Add(new PainterState(id));
             Round = 1;
+            BattleTurn = 0;
             ResetRound();
         }
         void ResetRound()
