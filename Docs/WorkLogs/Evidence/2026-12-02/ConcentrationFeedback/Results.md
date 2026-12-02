@@ -1,6 +1,6 @@
 # 배합·농도와 폭발 강도 검증
 
-기준 fc4e1927a6351be7a790f740bff0be13e40a671e 이후 작업 폴더. 2026-12-02 Asia/Seoul, Windows Unity6000.6.10f1/URP17.6.0/uGUI2.6.0/Pipeline1.0.1.784×464 실제 카메라. [과정·의도·기여](../../../2026-12-02_전투-임팩트와-지역별-공략.md), [해시 목록](Inventory.md), [변경 소스 스냅샷](SourceState.csv).
+검증 구현0747281dc376a006deab0b3ba9c0c45b1dfe89ff·origin/main 원격 일치 확인, 기준fc4e1927a6351be7a790f740bff0be13e40a671e 이후 변경. 2026-12-02 Asia/Seoul, Windows Unity6000.6.10f1/URP17.6.0/uGUI2.6.0/Pipeline1.0.1.784×464 실제 카메라. [과정·의도·기여](../../../2026-12-02_전투-임팩트와-지역별-공략.md), [해시 목록](Inventory.md), [변경 소스 스냅샷](SourceState.csv).
 
 ## 결과
 
@@ -50,3 +50,5 @@ Blue40→Red10→White40에 Red30을부여한500HP 살아있는표적. 연쇄는
 시작시Editor닫힘으로Pipeline인스턴스없음.사용자에게알리고 unity open . --non-interactive로새Editor PID15088/port7800 ready·stopped 확인뒤본인Play를시작했다. 사용자Play는중단하지않음. 첫Palette.cs경로읽기실패는rg로BattleStage.cs내부타입을찾아수정. Fullness만농도기준으로삼을계획은FillPaint의100정규화확인후지배색점유율로수정했다. 이번실행의컴파일/자동검사실패는없음. 이전실패를이번실패로집계하지않는다.
 
 재현: Editor stopped확인→unity recompile→ModelChecks의6종RunAll→auto_tick/runInBackground=true→Play→VerifyConcentration.cs(CLI120/내부110초)→VerifyPlayback.cs(150/135)→VerifyMulticolor.cs(100/90)→Console확인→Play stop/설정false. CLI는 unity command script eval --project-path . --timeout 120 -- --file <위 fixture경로> --timeout 110 형식. fixture파일첫부분이formation진입과Time.frameCount진행을확인한다. 다색3연쇄는같은실제Controller를쓰며해당파일헤더참고. 사용자세션에는적용하지않는다.
+
+게시: [Push-Code](Push-Code.txt), LFS33객체3.2MB, 원격main=0747281 일치. 이후문서커밋은실제해시/게시증거추가만포함한다.
