@@ -81,3 +81,5 @@ feedback: 3/5 → 4/5 — 가까운실제접촉/방향밀림/바닥비산·잔�
 적용 지침: craft-game-floors camera-rigs/vfx/scene-lighting/visual-scorecard, unity-cli playmode loop. scene-lighting의 사실적재질/새Volume 기본값은 기존unlit종이미술과 사용자시점안정제약을 우선하여 적용하지 않았다. Cinemachine6.6 설치문서/API를 읽었고 패키지를 업그레이드하지 않았다. 미술추가물은코드nativemesh/기존atlas재사용으로이미지생성없음. 사용자기여는2.5D/액션방향·안정시점/바닥소멸요구, AI기여는조사·구현/판단변경·시각fix·회귀·측정·기록이다.
 
 후속: 사용자 공간감/타격감/어지러움 확인→여러해상도/자연원정→Player→성능·인지반복측정. 물리전략/높낮이규칙은사용자가선택하지않아보류. [소스/메타 해시](SourceState.csv),[증거 목록](Inventory.md). 구현·기록된검증완료,실제게시커밋은전체기록에추가한다.
+
+게시: 코드/기록/증거 [b1e4621e9dea88f4a2d56778b28fccbd56f6f621](https://github.com/maru3172/ProjectDW/commit/b1e4621e9dea88f4a2d56778b28fccbd56f6f621)을 원격 main에 푸시하고 ls-remote 일치를 확인했다. [push 원본](Push-Code.txt). SourceState는 이 코드의 작업 폴더 바이트(줄바꿈 포함)이며 Git의 텍스트 정규화 blob 해시와 구분한다. 게시 결과 갱신은 후속 문서 커밋이다.
