@@ -1,0 +1,2 @@
+Defense: before=55, block=55, active=seed=55 age=1.95394 power=0.4956
+DefenseGood: before=56, block=56, active=

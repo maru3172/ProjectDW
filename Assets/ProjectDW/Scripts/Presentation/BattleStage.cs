@@ -1378,14 +1378,18 @@ namespace ProjectDW.Presentation
             if(result.Critical)feedback?.EmitCritical(shape,enemy.TransformPoint(PaintCenter)+Vector3.back*.55f,Palette.PigmentColor(result.Actor),impact);
             else feedback?.Emit(shape,enemy.TransformPoint(PaintCenter)+Vector3.back*.55f,Palette.PigmentColor(result.Actor),impact);
             feedback?.KickAs(EnemyArt(enemy),impact,1,result.Critical ? ImpactMotion.Critical : counter ? ImpactMotion.Counter : ImpactMotion.Hit);
+            BeginEffectDefeat(enemy);
             // A short local contact hold gives a successful brush strike weight without freezing the game.
             float hold=result.Critical ? .065f : counter ? .04f : result.Grade==TimingGrade.Good ? .025f : 0;
             if(hold>0)yield return Animate(hold,t=>{});
             yield return Animate(result.Critical ? .19f : .16f, t =>
             {
                 if (brush) brush.localRotation = Quaternion.Euler(0, 0, -45 - (result.Critical ? 36 : counter ? 28 : 19) * Mathf.SmoothStep(0, 1, t));
-                enemy.localPosition = enemyHome + SpatialHitDirection(attacker,enemyHome) * ((skill ? .38f : .26f)*(result.Critical ? 1.45f : 1) * Mathf.Sin(t * Mathf.PI));
-                if(counter)enemy.localPosition+=Vector3.up*(.12f*Mathf.Sin(t*Mathf.PI));
+                if(!IsDefeatedBody(enemy))
+                {
+                    enemy.localPosition = enemyHome + SpatialHitDirection(attacker,enemyHome) * ((skill ? .38f : .26f)*(result.Critical ? 1.45f : 1) * Mathf.Sin(t * Mathf.PI));
+                    if(counter)enemy.localPosition+=Vector3.up*(.12f*Mathf.Sin(t*Mathf.PI));
+                }
             });
             ClearStroke();
             if (attacker >= 0 && heroes[attacker] && brush)
@@ -1402,8 +1406,8 @@ namespace ProjectDW.Presentation
                     brush.localPosition=Vector3.Lerp(startGrip,rest ? RestingBrush : HeldBrush,t);
                 });
             }
-            enemy.localPosition = enemyHome;
-            enemy.localScale = Vector3.one;
+            if(!IsDefeatedBody(enemy))
+            {enemy.localPosition = enemyHome;enemy.localScale = Vector3.one;}
             attacker = -1;
         }
 

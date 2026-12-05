@@ -1,0 +1,1 @@
+PASS: 64 direct-contact death assertions; immediate 0/8 lethal hits, minion/boss, basic/skill, Good/Perfect; four surviving contacts preserved.

@@ -1,0 +1,3 @@
+case,frame,hp,deathRegistered,activeDeaths,bodyActive,bodyScale,burstVisible,defeatVisible
+R1,5874,0,True,1,True,0.996482551,True,True
+R3,6026,0,True,1,True,0.995078,True,True

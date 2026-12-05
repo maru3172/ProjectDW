@@ -1,0 +1,19 @@
+{
+  "counts": {
+    "error": 0,
+    "warn": 0,
+    "log": 15
+  },
+  "groundTruth": {
+    "sampledUtc": "2026-12-05T08:13:12.6216252Z",
+    "ageMs": 5,
+    "compilationFailed": false,
+    "compiling": false,
+    "consoleErrors": 0,
+    "consoleWarnings": 0,
+    "consoleLogs": 1,
+    "seeded": true
+  },
+  "returned": 15,
+  "note": "Only counts and compilation state retained; account-bearing package info logs excluded."
+}

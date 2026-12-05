@@ -1,0 +1,2 @@
+using ProjectDW.Editor;
+return new {model=CombatModelTests.RunAll(),delivery=CombatImpactPlaybackTests.RunAll(),regional=RegionalCombatTests.RunAll(),skills=PlayerTurnSkillTests.RunAll(),concentration=ConcentrationFeedbackTests.RunAll(),trails=HealthDamageTrailTests.RunAll()};

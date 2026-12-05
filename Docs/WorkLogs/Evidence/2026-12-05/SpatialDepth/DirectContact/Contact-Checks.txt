@@ -1,0 +1,1 @@
+PASS: 88 live contact assertions; basic/skill Good and Perfect, simultaneous HP/paint, full100 before color, separate damage, skill label/numbers, gauge persistence, overflow and lethal termination.
