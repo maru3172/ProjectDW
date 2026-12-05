@@ -325,6 +325,16 @@ namespace ProjectDW.Presentation
             bool dying=c.Shape==ImpactShape.Defeat;
             void Stamp(Vector2 p,Vector2 scale,float rotation,int cell,Color tint)=>c.Stamp(p*size,scale*size,rotation,cell,tint);
             Color PigmentTint(int index,int count) => !c.HasMix ? c.Color : c.Pure || index<Mathf.RoundToInt(count*c.BaseShare) ? c.BaseTint : c.FinishTint;
+            if(c.Shape==ImpactShape.Block || c.Shape==ImpactShape.Parry)
+            {
+                // A clean contact glint, not a paint explosion. Paint belongs to the counter's hit.
+                float glint=Mathf.Pow(1-t,3),reach=(c.Critical ? .34f : .25f)*size;
+                var tint=Palette.Alpha(c.Color,glint);
+                c.Stroke(new Vector2(-reach*.5f,0),new Vector2(reach*.5f,0),.035f*size,tint);
+                c.Stroke(new Vector2(0,-reach*.65f),new Vector2(0,reach*.65f),.025f*size,tint);
+                c.Arc(Vector2.zero,new Vector2(reach*.7f,reach),-.8f,1.6f,.025f*size,tint,12);
+                c.Upload();return;
+            }
             if(c.Shape==ImpactShape.Spread || c.Shape==ImpactShape.Coat)
             {
                 bool coating=c.Shape==ImpactShape.Coat;
@@ -375,7 +385,8 @@ namespace ProjectDW.Presentation
                     Stamp(point,lobe,twist,cell,Palette.Alpha(ink,Mathf.Min(1,fade*(.75f+.5f*c.Density))));
                 }
             }
-            int fans=normal ? 1 : skill ? 2 : guard ? 3 : 4;
+            bool restrained=c.Shape==ImpactShape.Parry || c.Shape==ImpactShape.Counter || c.Shape==ImpactShape.Block;
+            int fans=normal ? 1 : skill || restrained ? 2 : guard ? 3 : 4;
             for(int i=0;i<fans;i++)
             {
                 float n=Noise(seed+i*29),angle=tilt+(n-.5f)*150;
@@ -394,7 +405,7 @@ namespace ProjectDW.Presentation
                 if(c.HasMix)scale.y*=.8f+.3f*c.Density;
                 Stamp(position,scale,angle,cell,c.HasMix && !guard ? Palette.Alpha(PigmentTint(i,fans),fade) : i%2==0 ? color : light);
             }
-            int count=c.HasMix ? c.Droplets : normal ? 9 : skill ? 16 : guard ? 10 : 24;
+            int count=c.HasMix ? c.Droplets : normal ? 9 : skill ? 16 : c.Shape==ImpactShape.Parry ? 8 : c.Shape==ImpactShape.Counter ? 10 : guard ? 6 : c.Shape==ImpactShape.Shatter ? 12 : 24;
             if(c.Pure && c.Age>.07f)
             {
                 // One concentrated burst pushes a short, irregular crown of heavy paint outward.
@@ -437,7 +448,7 @@ namespace ProjectDW.Presentation
             }
             if(c.Critical)
             {
-                for(int i=0;i<5;i++)
+                for(int i=0;i<(restrained || guard ? 2 : 5);i++)
                 {
                     float a=Noise(seed+i*53)*Mathf.PI*2;var d=new Vector2(Mathf.Cos(a),Mathf.Sin(a));
                     Stamp(d*(.2f+pop*.85f),new Vector2(.25f,.55f)*(1-t*.6f),a*Mathf.Rad2Deg-90,8+(seed+i)%4,Palette.Alpha(Color.Lerp(c.Color,Palette.Paper,.4f),fade*.9f));

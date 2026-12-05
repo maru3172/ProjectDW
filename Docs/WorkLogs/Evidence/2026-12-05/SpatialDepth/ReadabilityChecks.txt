@@ -1,0 +1,1 @@
+PASS: 163 readability assertions; held/rested brush, skill-only independence, ready/dim states, shared materials, next-turn reset, no check/text, inner selection rings with HP glyph separation across3 maps/minions/bosses.

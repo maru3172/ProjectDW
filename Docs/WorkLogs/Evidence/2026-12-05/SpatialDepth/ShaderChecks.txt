@@ -1,0 +1,2 @@
+command	success	result	parameters
+script eval	true	[{"name":"GroundPaint","found":true,"supported":true,"messages":[]},{"name":"CombatFeedback","found":true,"supported":true,"messages":[]}]	{"code":"return new[]{\"GroundPaint\",\"CombatFeedback\"}.Select(name=>{var shader=UnityEngine.Resources.Load<UnityEngine.Shader>(name);return new{name,found=shader!=null,supported=shader&&shader.isSupported,messages=shader ? UnityEditor.ShaderUtil.GetShaderMessages(shader).Select(m=>new{m.message,m.line,severity=m.severity.ToString()}).ToArray() : null};}).ToArray();"}

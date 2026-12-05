@@ -1,0 +1,4 @@
+map,width,height,orthographic,nearUnitPx,farUnitPx,nearFarRatio,cameraX,cameraY,cameraZ
+MistForest,880,440,False,41.43918,35.36552,1.17174,-0.4786987,7.6,-16.5
+Snowfield,880,440,False,41.43906,35.36532,1.171743,-0.4819999,7.6,-16.5
+Village,880,440,False,41.43906,35.36532,1.171743,-0.4819999,7.6,-16.5

@@ -1,0 +1,4 @@
+result: PASS: live three-map baseline captures and projection samples
+version: Before
+screen: {"width":880,"height":440}
+rows: ["map,width,height,orthographic,nearUnitPx,farUnitPx,nearFarRatio,cameraX,cameraY,cameraZ","MistForest,880,440,True,41.96135,41.96138,0.9999993,0,4.3,-13","Snowfield,880,440,True,41.96135,41.96138,0.9999993,0,4.3,-13","Village,880,440,True,41.96135,41.96138,0.9999993,0,4.3,-13"]

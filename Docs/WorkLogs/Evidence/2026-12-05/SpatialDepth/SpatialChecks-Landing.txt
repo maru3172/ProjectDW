@@ -1,0 +1,1 @@
+PASS: 39 spatial assertions; stable camera/FOV, real perspective/depth approach, grounded shadows, close contact, same-frame rules, world spray, timed fading/cleanup and fixed pool.

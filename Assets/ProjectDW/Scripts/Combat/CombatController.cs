@@ -62,6 +62,7 @@ namespace ProjectDW.Combat
             Model.SetParty(FormationScreen.SelectedParty);
             Model.SetMap(stage.Map);
             Model.StartBattle();
+            stage.UpdateSpatialCamera(cameraRig,Model,true);
             CreateAudio(); hud.Initialize(this); stage.SetParty(Model.Palette,Model.Party); stage.SetEncounter(Model); SelectNextPainter(); Refresh();
         }
         void Update()
@@ -108,9 +109,7 @@ namespace ProjectDW.Combat
             }
             if(cameraRig)
             {
-                var lens=cameraRig.Lens; float target=Model.Phase==BattlePhase.Timing?4.95f:5.1f;
-                lens.OrthographicSize=Mathf.Lerp(lens.OrthographicSize,target,Time.unscaledDeltaTime*3);
-                cameraRig.Lens=lens;
+                stage.UpdateSpatialCamera(cameraRig,Model);
             }
         }
         public void ChooseColor(Pigment color)

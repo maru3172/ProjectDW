@@ -207,3 +207,9 @@ full 예고는 숫자만 표시하고2프레임 렌더 뒤 첫 효과와 함께 
 
 [기록/검증](2026-11-30_플레이어-턴-자유-스킬.md). CanAct(일반 행동), CanUseSkill(플레이어 선택 단계·생존·비용50), CanSelectPainter(둘 중 하나)를 분리한다. 스킬은50 차감하되 acted/ActionsRemaining을 바꾸지 않는다. Playback은 지급 전 게이지-50을 복구 기준으로 사용하며 충전/회수 지원은 각 수신 때 적용한다.
 CompletePlayerAction은 일반 행동 또는 비용 충분한 생존 스킬이 남으면 Choose를 유지한다. 일반 행동0의 EndPlayerTurn은 게이지를 보존하고 Enemy로 전환하며, 둘 다 없으면 자동 전환한다. 전멸 판단은 먼저 처리한다. UI는 완료 캐릭터 선택·스킬 비용/현재 자원·종료 버튼을 동일 규칙으로 구동한다.
+
+## 2026-12-05 2.5D 공간 연출 후속
+
+기존 종이배우/전투 입력·수식은 유지하며 BattleStage.Spatial partial이4층전장측면/앞뒤배치·바닥물감풀·지면그림자를 맡는다. CombatController는 시작/갱신에 기존 Cinemachine을 고정 원근(33.8도)으로 설정한다. 선택/타격/방어로 카메라를 이동·회전/줌하지 않는다. 실제 명중 callback에서만 공격 물감이 발생하고, 방어/패링은 작은 섬광만, 반격은 상대 명중에서 작은 물감만 적용한다. GroundPaint.shader는 바닥전용이며 기존CombatFeedback.shader/지원색은유지한다. 상세 [과정/근거](2026-12-05_2.5D-공간감과-입체-전투-연출.md),[재현/검증](Evidence/2026-12-05/SpatialDepth/Results.md).
+
+2026-12-05 추가: 치명 색 효과/광역묻음은 HP수신과 같은 프레임에 BattleStage.Defeat partial의 BeginEffectDefeat로 사망을 시작한다. presentedDefeats로 중복을 막고, 효과/idle/복귀는 사망 root 포즈를 덮지 않는다. PlayDefeats는 이미 시작한 사망이 모두 끝나기를 join한 뒤 다음 행동으로 넘긴다. 모델의 치명후 연쇄 취소는 유지한다. 직접평타/잔불의 기존전달도회귀검사했다.

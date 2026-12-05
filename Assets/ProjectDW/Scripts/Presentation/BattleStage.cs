@@ -58,7 +58,7 @@ namespace ProjectDW.Presentation
     }
 
     [ExecuteAlways, DisallowMultipleComponent]
-    public sealed class BattleStage : MonoBehaviour
+    public sealed partial class BattleStage : MonoBehaviour
     {
         [SerializeField] Camera stageCamera;
         [SerializeField] Material paperMaterial;
@@ -229,6 +229,7 @@ namespace ProjectDW.Presentation
         void OnDisable()
         {
             StopAllCoroutines();
+            ResetSpatialStage();
             feedback?.Dispose(); feedback=null;
             if (world) Release(world.gameObject);
             foreach (var obj in owned) if (obj) Release(obj);
@@ -242,7 +243,7 @@ namespace ProjectDW.Presentation
             painterDamageRings.Clear(); enemyDamageRings.Clear();
             enemyHealthArcs.Clear(); enemyHealthMeshes.Clear(); enemySelectionRings.Clear();
             regionalTells.Clear();
-            presentedDefeats.Clear();lastHitColors.Clear();
+            presentedDefeats.Clear();lastHitColors.Clear();activeDefeatAnimations=0;
             encounter=null; bossBody=bossDecorations=bossHead=bossGathering=null;
             bossPaws.Clear(); bossPawHomes.Clear(); gatheringDrops.Clear(); tellTime=0;
         }
@@ -343,6 +344,7 @@ namespace ProjectDW.Presentation
                 var mote=Ellipse("Firefly",world,pos,new Vector2(.025f,.025f),Palette.Gold,8); motes.Add(mote);
             }
             }
+            BuildSpatialStage();
             SetParty(new[]{Pigment.Red,Pigment.Yellow,Pigment.Blue});
             enemyHome=new Vector3(3.7f,0,.2f); enemy=Root("Inkbeast",world,enemyHome);
             enemyRoots.Add(enemy);
@@ -521,7 +523,7 @@ namespace ProjectDW.Presentation
             if(!world || enemyRoots.Count == 0) return;
             encounter=model; tellTime=0;
             feedback?.Clear();
-            presentedDefeats.Clear();lastHitColors.Clear();
+            presentedDefeats.Clear();lastHitColors.Clear();activeDefeatAnimations=0;
             hiddenPaintGauges.Clear(); stackPreviews.Clear(); stackPreviewFill.Clear();
             bossBody=bossDecorations=bossHead=bossGathering=null;
             bossPaws.Clear(); bossPawHomes.Clear(); gatheringDrops.Clear();
@@ -563,7 +565,7 @@ namespace ProjectDW.Presentation
                     for(int child=appearance.childCount-1;child>=0;child--){var old=appearance.GetChild(child);old.gameObject.SetActive(false);Release(old.gameObject);}
                     BuildCreature(appearance,model.Enemies[i].Species);
                 }
-                root.localPosition=model.IsBossRound ? new Vector3(3.7f,0,.2f) : new Vector3(2.2f+i*1.9f,0,.7f+(i%2)*.45f);
+                root.localPosition=model.IsBossRound ? new Vector3(3.7f,0,.65f) : new Vector3(2.2f+i*1.9f,0,i==1 ? -.65f : 1.25f-i*.15f);
                 root.localScale=Vector3.one;
                 CreateHurtExpression(model.IsBossRound ? bossBody : root.Find("Encounter appearance"));
                 foreach(var child in root.GetComponentsInChildren<Transform>(true)) if(child.name=="Paint on inkbeast") child.gameObject.SetActive(false);
@@ -796,14 +798,17 @@ namespace ProjectDW.Presentation
             bool heavyHit=result.Reaction!=null || result.Critical;
             float hurtPower=result.Reaction!=null ? profile.Recoil*multiplier : power;
             feedback?.KickAs(EnemyArt(hitEnemy),hurtPower,1,heavyHit ? ImpactMotion.Critical : ImpactMotion.Hit);
+            if(onImpact!=null && result.Reaction!=null && overrideKind==null && hitEnemy)
+                StampFloorPaint(hitEnemy.localPosition,color,Mathf.Min(1.35f,power*.65f));
+            if(lethal && overrideKind==null)BeginEffectDefeat(hitEnemy);
             if(result.Reaction?.IsPure==true && overrideKind==null)yield return Animate(.045f,t=>{});
             yield return Animate(result.Reaction!=null ? .46f : .36f,t=>
             {
                 float push=heavyHit ? .75f : .5f;
                 if(result.Reaction!=null)push*=Mathf.Clamp(profile.Recoil/1.8f,.7f,1.15f);
-                if(onImpact!=null && hitEnemy)hitEnemy.localPosition=home+Vector3.right*(push*Mathf.Sin(t*Mathf.PI)*Mathf.Exp(-t*2));
+                if(onImpact!=null && hitEnemy && !IsDefeatedBody(hitEnemy))hitEnemy.localPosition=home+SpatialHitDirection(result.ActorIndex,home)*(push*Mathf.Sin(t*Mathf.PI)*Mathf.Exp(-t*2));
             });
-            if(onImpact!=null && hitEnemy)hitEnemy.localPosition=home;
+            if(onImpact!=null && hitEnemy && !IsDefeatedBody(hitEnemy))hitEnemy.localPosition=home;
         }
         static ImpactShape ReactionShape(string kind)
         {
@@ -1031,7 +1036,7 @@ namespace ProjectDW.Presentation
             for(int i=0;i<colors.Count;i++)
             {
                 Pigment pigment=colors[i]; Color color=Palette.PigmentColor(pigment);
-                var home=new Vector3(-5.7f+i*1.22f,0,i%2==0?.1f:-1.1f);
+                var home=new Vector3(-5.7f+i*1.28f,0,i%2==0 ? .65f : -1.45f);
                 var hero=Root("Painter "+pigment,world,home); homes.Add(home); heroes.Add(hero); Shadow(hero,.4f);
                 var doll=Root("Paper doll",hero,Vector3.zero);
                 Polygon("Cloak",doll,new Vector3(0,0,.01f),color,new Vector2(-.43f,.12f),new Vector2(.43f,.12f),
@@ -1139,9 +1144,10 @@ namespace ProjectDW.Presentation
             if(defense!=TimingGrade.Miss)
             {
                 bool perfect=defense==TimingGrade.Perfect;
-                float power=(ranged ? .95f : 1.15f)*(perfect ? 1.15f : 1);
-                if(perfect)feedback?.EmitCritical(ranged ? ImpactShape.Block : ImpactShape.Parry,point,ParryColor,power);
-                else feedback?.Emit(ranged ? ImpactShape.Block : ImpactShape.Parry,point,ParryColor,power);
+                float power=(ranged ? .65f : .78f)*(perfect ? 1.12f : 1);
+                var contact=point+Vector3.right*.28f;
+                if(perfect)feedback?.EmitCritical(ranged ? ImpactShape.Block : ImpactShape.Parry,contact,ParryColor,power);
+                else feedback?.Emit(ranged ? ImpactShape.Block : ImpactShape.Parry,contact,ParryColor,power);
                 feedback?.KickAs(heroes[painter].GetChild(1),(ranged ? .68f : .88f)*(perfect ? 1.2f : 1),-1,ranged ? ImpactMotion.Block : ImpactMotion.Parry);
                 if(!ranged && enemy)feedback?.KickAs(EnemyArt(enemy),perfect ? .95f : .65f,1,ImpactMotion.Counter);
             }
@@ -1278,6 +1284,7 @@ namespace ProjectDW.Presentation
         void Update()
         {
             if(paused) return;
+            TickSpatialStage(Time.unscaledDeltaTime);
             if(Application.isPlaying) tellTime+=Time.unscaledDeltaTime;
             float t=Application.isPlaying?Time.unscaledTime:Time.realtimeSinceStartup;
             if(Application.isPlaying) { UpdateAllyEffects(t); UpdatePaintVisuals(t); UpdateHealthTrails(); }
@@ -1291,8 +1298,8 @@ namespace ProjectDW.Presentation
                 brushes[i].localPosition=Vector3.Lerp(brushes[i].localPosition,rest ? RestingBrush : HeldBrush,blend);
                 brushes[i].localRotation=Quaternion.Slerp(brushes[i].localRotation,rest ? RestingBrushRotation : Quaternion.identity,blend);
             }
-            if(enemy && attacker < 0 && !playingEnemyAction) enemy.localScale=new Vector3(1,1+.015f*Mathf.Sin(t*1.8f),1);
-            if(bossBody && !playingEnemyAction && attacker<0)
+            if(enemy && attacker < 0 && !playingEnemyAction && !IsDefeatedBody(enemy)) enemy.localScale=new Vector3(1,1+.015f*Mathf.Sin(t*1.8f),1);
+            if(bossBody && !playingEnemyAction && attacker<0 && !IsDefeatedBody(enemy))
             {
                 bool preparing=encounter!=null && encounter.IsBossRound && encounter.Phase==BattlePhase.Choose;
                 PoseBossTell(encounter?.Intent ?? default,preparing ? .92f+.06f*Mathf.Sin(tellTime*2) : 0,tellTime);
@@ -1343,7 +1350,8 @@ namespace ProjectDW.Presentation
             float approach = Mathf.SmoothStep(0, 1, Mathf.Clamp01((float)(elapsed / .56)));
             float windup = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.30f, .68f, (float)elapsed));
             float swing = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.68f, (float)CombatModel.TargetSeconds, (float)elapsed));
-            hero.localPosition = Vector3.Lerp(homes[attacker], enemyHome + new Vector3(-3.1f, 0, -.48f), approach);
+            hero.localPosition = Vector3.Lerp(homes[attacker], enemyHome + new Vector3(-1.55f, 0, -.60f), approach);
+            hero.localPosition += Vector3.forward*(Mathf.Sin(approach*Mathf.PI)*.50f);
             hero.localPosition += Vector3.up * (Mathf.Sin(approach * Mathf.PI) * .16f);
             brush.localRotation = Quaternion.Euler(0, 0, 48 * windup - 93 * swing);
             if (!impactCue) return;
@@ -1359,10 +1367,12 @@ namespace ProjectDW.Presentation
             var brushTip = brush ? brush.TransformPoint(new Vector3(.45f, 1.1f, 0)) : world.TransformPoint(enemyHome + Vector3.left * 2);
             ClearStroke();
             onContact?.Invoke();
+            float floorPower=result.Source==AttackSource.Counter ? .16f : result.Source==AttackSource.Skill ? .70f : result.Strength==PaintStrength.Weak ? .28f : .42f;
+            StampFloorPaint(enemyHome,Palette.PigmentColor(result.Actor),floorPower*(result.Critical ? 1.18f : 1));
             bool skill=result.Source==AttackSource.Skill;
             bool counter=result.Source==AttackSource.Counter;
             var shape=skill ? ImpactShape.Skill : counter ? ImpactShape.Counter : ImpactShape.Strike;
-            float impact=(skill ? 1.22f : counter ? 1.05f : .85f)*(result.Critical ? 1.32f : 1);
+            float impact=(skill ? 1.22f : .85f)*(result.Critical ? 1.32f : 1);
             lastHitColors[result.TargetIndex]=Palette.PigmentColor(result.Actor);
             if(encounter!=null && !encounter.Enemies[result.TargetIndex].Alive) impact*=1.16f;
             if(result.Critical)feedback?.EmitCritical(shape,enemy.TransformPoint(PaintCenter)+Vector3.back*.55f,Palette.PigmentColor(result.Actor),impact);
@@ -1374,7 +1384,7 @@ namespace ProjectDW.Presentation
             yield return Animate(result.Critical ? .19f : .16f, t =>
             {
                 if (brush) brush.localRotation = Quaternion.Euler(0, 0, -45 - (result.Critical ? 36 : counter ? 28 : 19) * Mathf.SmoothStep(0, 1, t));
-                enemy.localPosition = enemyHome + Vector3.right * ((skill ? .38f : .26f)*(result.Critical ? 1.45f : 1) * Mathf.Sin(t * Mathf.PI));
+                enemy.localPosition = enemyHome + SpatialHitDirection(attacker,enemyHome) * ((skill ? .38f : .26f)*(result.Critical ? 1.45f : 1) * Mathf.Sin(t * Mathf.PI));
                 if(counter)enemy.localPosition+=Vector3.up*(.12f*Mathf.Sin(t*Mathf.PI));
             });
             ClearStroke();
@@ -1418,6 +1428,7 @@ namespace ProjectDW.Presentation
                 feedback?.Kick(EnemyArt(target),.55f+.3f*amount,1);
                 lastHitColors[splash.TargetIndex]=tint;
                 feedback?.Emit(ImpactShape.Coat,target.TransformPoint(PaintCenter)+Vector3.back*.55f,tint,coatPower);
+                if(encounter!=null && !encounter.Enemies[splash.TargetIndex].Alive)BeginEffectDefeat(target);
             }
         }
         IEnumerator PlaySplashReactions(TurnResult result,Action<int> onSplashImpact,Func<int,bool> shouldPreviewStack)
@@ -1530,8 +1541,8 @@ namespace ProjectDW.Presentation
                 foreach(var drop in droplets) drop.gameObject.SetActive(false);
             }
             yield return PlaySupportTrails(result,landing,onAllyImpact);
-            enemy.localPosition = enemyHome;
-            enemy.localScale = Vector3.one;
+            if(!IsDefeatedBody(enemy))
+            {enemy.localPosition = enemyHome;enemy.localScale = Vector3.one;}
         }
 
         public IEnumerator PlayEnemyAction(EnemyIntent intent, TurnResult result, Func<double> elapsedTime,
@@ -1543,7 +1554,7 @@ namespace ProjectDW.Presentation
             if(defender<brushes.Count){brushes[defender].localPosition=HeldBrush;brushes[defender].localRotation=Quaternion.identity;}
             var partyFront = homes[defender];
             bool inkShot = intent.Ranged;
-            var strikePosition = partyFront + new Vector3(2.1f, 0, .12f);
+            var strikePosition = partyFront + new Vector3(1.4f, 0, .40f);
             if (intent.Guard || inkShot) strikePosition = enemyHome;
             if (result.Stopped) strikePosition = Vector3.Lerp(enemyHome, strikePosition, .38f);
             var anticipationEnd = enemyHome + Vector3.right * .30f;
@@ -1607,15 +1618,17 @@ namespace ProjectDW.Presentation
                 if (defense != TimingGrade.Miss)
                 {
                     if (defenderBrush) defenderBrush.localRotation = Quaternion.Euler(0, 0, inkShot ? -68*(1-t) : Mathf.Lerp(-68,24,Mathf.Sin(t*Mathf.PI*.5f)));
+                    if(!inkShot)enemy.localPosition=strikePosition+SpatialHitDirection(defender,enemyHome)*((defense==TimingGrade.Perfect ? .38f : .24f)*Mathf.Sin(t*Mathf.PI*.5f));
                     return;
                 }
                 if (result.Incoming <= 0) return;
                 if (heroes[defender]) heroes[defender].localPosition = homes[defender] + Vector3.left * (.27f * Mathf.Sin(t * Mathf.PI));
             });
             ClearStroke();
+            var returnPosition=enemy.localPosition;
             yield return Animate(.29f, t =>
             {
-                enemy.localPosition = Vector3.Lerp(strikePosition, enemyHome, Mathf.SmoothStep(0, 1, t));
+                enemy.localPosition = Vector3.Lerp(returnPosition, enemyHome, Mathf.SmoothStep(0, 1, t));
                 enemy.localScale = Vector3.Lerp(enemy.localScale, Vector3.one, t);
                 enemy.localRotation=Quaternion.Euler(0,0,encounter?.ActingEnemy.Species==EnemySpecies.RoofRunner ? -9*(1-t) : 0);
                 if(boss) PoseBossTell(intent,intent.Guard ? 1-t : 0,tellTime);
@@ -1649,37 +1662,15 @@ namespace ProjectDW.Presentation
             var point=heroes[painterIndex].position+new Vector3(0,1.05f,-.5f);
             yield return Animate(.18f,t=>source.localPosition=home+Vector3.right*(.18f*Mathf.Sin(t*Mathf.PI*.5f)));
             DrawArc(source.TransformPoint(PaintCenter),point,Palette.PigmentColor(Pigment.Green),.5f,.22f);
-            if(onContact()) feedback?.Emit(ImpactShape.Fracture,point,Palette.PigmentColor(Pigment.Green),.85f);
+            if(onContact()) feedback?.Emit(ImpactShape.Counter,point,Palette.PigmentColor(Pigment.Green),.65f);
             yield return Animate(.22f,t=>source.localPosition=home+Vector3.left*(.3f*Mathf.Sin(t*Mathf.PI)));
             ClearStroke();source.localPosition=home;playingEnemyAction=false;
         }
 
         public IEnumerator PlayDefeats(CombatModel model)
         {
-            var falling=new List<Transform>();var positions=new List<Vector3>();var scales=new List<Vector3>();
-            for(int i=0;i<enemyRoots.Count;i++)
-            {
-                var state=model.Enemies[i];
-                if(state.Alive || !presentedDefeats.Add(state)) continue;
-                var body=enemyRoots[i];falling.Add(body);positions.Add(body.localPosition);scales.Add(body.localScale);
-                Color color=lastHitColors.TryGetValue(i,out var recent) ? recent : state.Burn>0 ? Palette.PigmentColor(Pigment.Orange) : EnemyPaint;
-                feedback?.Emit(ImpactShape.Defeat,body.position+new Vector3(0,.75f,-.55f),color,state.IsBoss ? 1.5f : 1.05f);
-            }
-            if(falling.Count==0) yield break;
-            playingEnemyAction=true;
-            yield return Animate(.46f,t=>
-            {
-                float buckle=Mathf.SmoothStep(0,1,Mathf.Clamp01(t/.4f));
-                float vanish=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.35f,1,t));
-                for(int i=0;i<falling.Count;i++)
-                {
-                    falling[i].localPosition=positions[i]+new Vector3(.12f*buckle,-.12f*buckle,0);
-                    falling[i].localScale=scales[i]*(1-vanish);
-                    falling[i].localRotation=Quaternion.Euler(0,0,-25*buckle);
-                }
-            });
-            foreach(var body in falling) {body.gameObject.SetActive(false);body.localRotation=Quaternion.identity;}
-            playingEnemyAction=false;
+            for(int i=0;i<enemyRoots.Count;i++)BeginDefeat(model,i);
+            while(activeDefeatAnimations>0)yield return null;
         }
 
         public void ClearPaint()

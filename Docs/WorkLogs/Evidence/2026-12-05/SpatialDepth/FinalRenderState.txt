@@ -1,0 +1,4 @@
+shaders: [{"name":"GroundPaint","supported":true,"messages":[]},{"name":"CombatFeedback","supported":true,"messages":[]}]
+defaultMaterials: []
+shield: 9CDAF4
+skill: 35D6C7

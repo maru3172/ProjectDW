@@ -1,0 +1,11 @@
+phase,frame,cameraMovement,cameraRotation,fov
+Choose,1459,0,0,33.8
+Approach,1461,0,0,33.8
+Contact,1464,0,0,33.8
+Return,1487,0,0,33.8
+Choose,1666,0,0,33.8
+Timing,1666,0,0,33.8
+Resolving,1666,0,0,33.8
+Enemy,1666,0,0,33.8
+RoundCleared,1666,0,0,33.8
+Won,1666,0,0,33.8
