@@ -117,7 +117,7 @@ namespace ProjectDW.Editor
                 Verify(model,AttackSource.Timed);
             }
             var counter=Fresh(0);
-            for(int i=0;i<4;i++) { counter.SelectPainter(i); Check(counter.Wait() && counter.CompletePlayerAction(),"prepare counter enemy phase"); }
+            for(int i=0;i<CombatModel.TurnActionLimit;i++) { counter.SelectPainter(i); Check(counter.Wait() && counter.CompletePlayerAction(),"prepare counter enemy phase"); }
             while(counter.Intent.Ranged)
                 Check(counter.ApplyEnemyAction(TimingGrade.Perfect) && counter.CompleteResolution(),"block ranged enemy before melee counter");
             Paint(counter.ActingEnemy,new PaintLayer(counter.Defender.Color,90));
@@ -181,6 +181,129 @@ namespace ProjectDW.Editor
                 }
             }
             return $"PASS: {passed} impact delivery assertions across {scenarios} scenarios; no early HP/support, independent recipients, idempotent contacts, exact final rules, lethal chains.";
+        }
+
+        [MenuItem("ProjectDW/Run Character Attack Parts Tests")]
+        public static string RunAttackParts()
+        {
+            int checks=0,scenarios=0;
+            void Check(bool ok,string why){if(!ok)throw new InvalidOperationException(why);checks++;}
+            void Set(object o,string name,object value)=>o.GetType().GetProperty(name).SetValue(o,value);
+            string State(CombatModel m)=>string.Join(";",m.Enemies.Select(e=>$"{e.Health}/{e.Burn}/{e.BurnTurns}/{e.Stopped}/{e.ExposureBonus}/{e.DamageReduction}/{e.IceArmor}/{e.CounterReady}/"+string.Join(",",e.PaintLayers.Select(p=>$"{p.Color}:{p.Percent:R}"))))+"|"+string.Join(";",m.Painters.Select(p=>$"{p.Health}/{p.Shield}/{p.Charge}"));
+            CombatModel Fresh(int id)
+            {var m=new CombatModel();m.SetParty(new[]{id,(id+1)%18,(id+2)%18,(id+3)%18});m.StartBattle();foreach(var e in m.Enemies)Set(e,"Health",500);foreach(var p in m.Painters){Set(p,"Health",10);Set(p,"Charge",100);}return m;}
+            foreach(int id in Enumerable.Range(0,18))foreach(var grade in new[]{TimingGrade.Miss,TimingGrade.Good,TimingGrade.Perfect})foreach(bool skill in new[]{false,true})foreach(double start in new[]{0d,70d,90d})
+            {
+                scenarios++;var m=Fresh(id);if(start>0)m.Enemies[0].GetType().GetMethod("SetPaintLayers",BindingFlags.NonPublic|BindingFlags.Instance).Invoke(m.Enemies[0],new object[]{new[]{new PaintLayer(Pigment.Blue,start)}});
+                var playback=new CombatImpactPlayback(m);m.SelectPainter(0);m.BeginTiming(skill);Check(m.TryResolve(grade,out var result,skill ? AttackSource.Skill : AttackSource.Timed),"resolve a character attack");string expected=State(m);playback.Defer(result);
+                var strike=result.Contact?.Result ?? result.Steps[0];int count=PainterRoster.Get(id).AttackHits;
+                Check(count>=1 && count<=3,"profile hit count is bounded");
+                Check(!playback.ApplyStrikePart(-1,count,out _) && !playback.ApplyStrikePart(count,count,out _),"invalid part is rejected");
+                int damage=0;double paint=0;
+                for(int part=0;part<count;part++)
+                {
+                    int hp=m.Target.Health;double gauge=m.Target.PaintPercent;
+                    Check(playback.ApplyStrikePart(part,count,out var fragment),"next hit arrives once");damage+=fragment.Outgoing;paint+=fragment.IncomingPercent;
+                    Check(m.Target.Health==hp-fragment.Outgoing,"HP changes on this hit");
+                    Check(!playback.ApplyStrikePart(part,count,out _),"duplicate hit cannot repeat damage or paint");
+                    if(part<count-1)
+                    {
+                        Check(Math.Abs(m.Target.PaintPercent-gauge-fragment.IncomingPercent)<.000001,"paint changes simultaneously on intermediate hit");
+                        Check(!playback.StrikeComplete && !playback.ApplyStrikePart(part+1,count==3 ? 2 : 3,out _),"part count cannot change midway");
+                        if(result.Contact!=null)Check(!playback.ApplyTarget(0),"colour reaction cannot overtake unfinished attack");
+                    }
+                }
+                Check(playback.StrikeComplete && damage==strike.Outgoing && Math.Abs(paint-strike.IncomingPercent)<.000001,"slices conserve total damage and paint");
+                Check(m.ActionsRemaining==2,"multiple hits consume only one shared action");
+                if(result.Contact!=null)
+                {
+                    foreach(var ally in strike.Allies)playback.ApplyContactAlly(ally.PainterIndex);
+                    for(int i=0;i<strike.Splashes.Count;i++)playback.ApplyContactSplash(i);
+                }
+                for(int i=0;i<result.Steps.Count;i++)
+                {
+                    playback.ApplyTarget(i);
+                    for(int n=0;n<result.Steps[i].Splashes.Count;n++)playback.ApplySplash(i,n);
+                    foreach(var ally in result.Steps[i].Allies)playback.ApplyAlly(i,ally.PainterIndex);
+                }
+                Check(State(m)==expected,"final state mismatch id="+id+" grade="+grade+" skill="+skill+" paint="+start+" expected="+expected+" actual="+State(m));
+            }
+            foreach(int health in new[]{1,5,9})
+            {
+                var m=Fresh(2);Set(m.Target,"Health",health);var p=new CombatImpactPlayback(m);m.SelectPainter(0);m.BeginTiming();m.TryResolve(TimingGrade.Perfect,out var result);p.Defer(result);int delivered=0;
+                for(int i=0;i<3;i++){if(!p.ApplyStrikePart(i,3,out _))break;delivered++;if(!m.Target.Alive)break;}
+                Check(!m.Target.Alive && delivered==(health+3)/4 && p.StrikeComplete,"kill happens on its actual hit, not after the combo");
+                Check(!p.ApplyStrikePart(delivered,3,out _),"remaining hits are cancelled after death");
+            }
+            var physical=Fresh(2);var physicalPlayback=new CombatImpactPlayback(physical);var onlyDamage=new TurnResult(null,TimingGrade.Perfect,11,0,0,false,false,source:AttackSource.Timed,incomingPercent:0,actorIndex:0);physicalPlayback.Defer(onlyDamage);
+            int total=0;for(int part=0;part<3;part++){Check(physicalPlayback.ApplyStrikePart(part,3,out var fragment),"zero-paint contact supports physical-only future attack");total+=fragment.Outgoing;Check(physical.Target.PaintPercent==0,"physical-only contact never adds pigment");}
+            Check(total==11 && physical.Target.Health==489,"physical-only integer remainder is conserved");
+            Check(PainterRoster.All.Select(p=>p.AttackMotion).Distinct().Count()==5 && PainterRoster.All.Select(p=>p.AttackHits).Distinct().Count()==3,"roster has five motions and three hit counts independent of colour");
+            return $"PASS: {checks} character attack assertions across {scenarios} plans; 18 painters, three grades, basic/skill, three paint states; per-hit HP/paint, conservation, exact final rules, duplicate/order rejection, early lethal cancellation and zero-paint physical support.";
+        }
+
+        [MenuItem("ProjectDW/Run Per Hit Timing Tests")]
+        public static string RunPerHitTiming()
+        {
+            int checks=0,scenarios=0,uniform=0;
+            void Check(bool ok,string why){if(!ok)throw new InvalidOperationException(why);checks++;}
+            void Set(object o,string n,object v)=>o.GetType().GetProperty(n).SetValue(o,v);
+            string State(CombatModel m)=>string.Join(";",m.Enemies.Select(e=>$"{e.Health}/{e.Burn}/{e.BurnTurns}/{e.Stopped}/{e.ExposureBonus}/{e.DamageReduction}/{e.IceArmor}/{e.CounterReady}/"+string.Join(",",e.PaintLayers.Select(p=>$"{p.Color}:{Math.Round(p.Percent,8)}"))))+"|"+string.Join(";",m.Painters.Select(p=>$"{p.Health}/{p.Shield}/{p.Charge}"));
+            CombatModel Fresh(int id,MapId map,double paint,bool skill)
+            {
+                var m=new CombatModel();m.SetParty(new[]{id,(id+1)%18,(id+2)%18,(id+3)%18});m.SetMap(map);m.StartBattle();
+                foreach(var e in m.Enemies)Set(e,"Health",500);foreach(var p in m.Painters){Set(p,"Health",10);Set(p,"Charge",17);Set(p,"Shield",3);}Set(m.Painters[0],"Charge",skill ? 100 : 0);
+                if(paint>0)m.Target.GetType().GetMethod("SetPaintLayers",BindingFlags.NonPublic|BindingFlags.Instance).Invoke(m.Target,new object[]{new[]{new PaintLayer(Pigment.Blue,paint)}});return m;
+            }
+            void Deliver(ComboAttackPlayback combo)
+            {
+                var r=combo.Result;var p=combo.Delivery;
+                if(r.Contact!=null){foreach(var a in r.Contact.Result.Allies)p.ApplyContactAlly(a.PainterIndex);for(int n=0;n<r.Contact.Result.Splashes.Count;n++)p.ApplyContactSplash(n);}
+                for(int i=0;i<r.Steps.Count;i++){p.ApplyTarget(i);for(int n=0;n<r.Steps[i].Splashes.Count;n++)p.ApplySplash(i,n);foreach(var a in r.Steps[i].Allies)p.ApplyAlly(i,a.PainterIndex);}
+            }
+            foreach(int id in Enumerable.Range(0,18))foreach(var map in new[]{MapId.MistForest,MapId.Snowfield,MapId.Village})foreach(bool skill in new[]{false,true})foreach(double paint in new[]{0d,70d,90d})
+            {
+                int count=PainterRoster.Get(id).AttackHits,patterns=(int)Math.Pow(3,count);
+                for(int pattern=0;pattern<patterns;pattern++)
+                {
+                    scenarios++;var grades=Enumerable.Range(0,count).Select(i=>(TimingGrade)(pattern/(int)Math.Pow(3,i)%3)).ToArray();var m=Fresh(id,map,paint,skill);
+                    var expected=grades.All(g=>g==grades[0]) ? m.PreviewAction(0,skill,grades[0]) : null;
+                    var hp=m.Target.Health;double gauge=m.Target.PaintPercent;var combo=new ComboAttackPlayback(m);m.SelectPainter(0);m.BeginTiming(skill);
+                    Check(combo.TryBegin(grades[0],skill,out _),"begin a timed combo once");
+                    Check(m.Target.Health==hp && m.Target.PaintPercent==gauge && m.ActionsRemaining==2 && m.Painters[0].Charge==(skill ? 50 : 0),"only one action/skill cost precedes real hits");
+                    Check(!combo.TryBegin(grades[0],skill,out _) && !combo.ApplyHit(-1,grades[0],out _) && !combo.ApplyHit(count,grades[0],out _),"duplicate begin and invalid hit rejected");
+                    int damage=0;double dose=0;
+                    for(int part=0;part<count;part++)
+                    {
+                        int old=m.Target.Health;double ink=m.Target.PaintPercent;
+                        Check(combo.ApplyHit(part,grades[part],out var hit),"each requested grade is independently delivered");
+                        damage+=hit.Outgoing;dose+=hit.IncomingPercent;
+                        Check(hit.Grade==grades[part] && m.Target.Health==old-hit.Outgoing,"current hit grade and HP are independent of first input");
+                        if(part<count-1)Check(Math.Abs(m.Target.PaintPercent-ink-hit.IncomingPercent)<.000001 && !combo.Complete,"current paint waits for no future input");
+                        Check(!combo.ApplyHit(part,grades[part],out _),"duplicate input cannot redeliver a hit");
+                    }
+                    Check(combo.Complete && combo.Result.Grade==(TimingGrade)(grades.Sum(g=>(int)g)/count) && m.ActionsRemaining==2,"aggregate grade and one-action budget are deterministic");
+                    Check((combo.Result.Contact?.Result ?? combo.Result.Steps[0]).Outgoing==damage,"final direct damage cannot repeat or erase delivered hits");
+                    Deliver(combo);Check(!combo.ApplyHit(count-1,TimingGrade.Perfect,out _),"completed combo rejects extra hits");
+                    if(expected!=null){uniform++;Check(State(m)==State(expected),"same-grade combo matches legacy full action id="+id+" skill="+skill+" paint="+paint+" map="+map+" grade="+grades[0]+" expected="+State(expected)+" actual="+State(m));}
+                }
+            }
+            var mixed=Fresh(5,MapId.MistForest,0,false);mixed.SelectPainter(0);mixed.BeginTiming();var sequence=new ComboAttackPlayback(mixed);sequence.TryBegin(TimingGrade.Perfect,false,out _);
+            var inputs=new[]{TimingGrade.Perfect,TimingGrade.Miss,TimingGrade.Good};var damages=new int[3];for(int i=0;i<3;i++){sequence.ApplyHit(i,inputs[i],out var h);damages[i]=h.Outgoing;}Deliver(sequence);
+            Check(damages.SequenceEqual(new[]{4,2,3}) && mixed.Target.Health==491 && Math.Abs(mixed.Target.PaintPercent-23.3333333333333)<.000001,"Perfect/Miss/Good produces4/2/3 damage and individual paint shares");
+            Check(mixed.Painters[0].Charge==10 && mixed.Painters.Skip(1).All(p=>p.Charge==17),"one Perfect does not award a full Perfect passive to the whole combo");
+            foreach(int health in new[]{1,5,9})
+            {
+                var m=Fresh(2,MapId.MistForest,90,false);Set(m.Target,"Health",health);var victim=m.Target;m.SelectPainter(0);m.BeginTiming();var q=new ComboAttackPlayback(m);q.TryBegin(TimingGrade.Perfect,false,out _);
+                int hits=0;while(!q.Complete){Check(q.ApplyHit(hits,TimingGrade.Perfect,out _),"lethal hit applies");hits++;}
+                Check(!victim.Alive && hits==(health+3)/4 && q.Result.Reaction==null && !q.ApplyHit(hits,TimingGrade.Perfect,out _),"death cancels remaining input/hits and unplayed reactions");Deliver(q);
+            }
+            foreach(var painter in PainterRoster.All)
+            {
+                double t=painter.AttackContactSeconds;Check(CombatModel.JudgeAt(t,t)==TimingGrade.Perfect && CombatModel.JudgeAt(t-CombatModel.PerfectWindow-.00001,t)==TimingGrade.Good && CombatModel.JudgeAt(t+CombatModel.GoodWindow+.001,t)==TimingGrade.Miss,"motion's own contact time is judged fairly");
+            }
+            Check(PainterRoster.All.Select(p=>p.AttackContactSeconds).Distinct().Count()==5,"five motion-specific first contact timings");
+            return $"PASS: {checks} per-hit assertions across {scenarios} grade sequences; {uniform} same-grade cases equal legacy rules; mixed grades, single cost, exact direct delivery, early death, passive/charge and motion timing.";
         }
     }
 }

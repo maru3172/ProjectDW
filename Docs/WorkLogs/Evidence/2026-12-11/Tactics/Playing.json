@@ -1,0 +1,42 @@
+{
+  "success": true,
+  "command": "status",
+  "data": {
+    "count": 1,
+    "instances": [
+      {
+        "port": 7801,
+        "project": "C:\\Users\\maru3\\ProjectDW",
+        "projectPath": "C:\\Users\\maru3\\ProjectDW",
+        "version": "6000.6.10f1",
+        "editorVersion": "6000.6.10f1",
+        "pid": 6184,
+        "state": "ready",
+        "role": "main",
+        "instanceName": "Main Editor",
+        "frameCount": 884,
+        "playerLoopTicking": true
+      }
+    ],
+    "items": [
+      {
+        "port": 7801,
+        "project": "C:\\Users\\maru3\\ProjectDW",
+        "projectPath": "C:\\Users\\maru3\\ProjectDW",
+        "version": "6000.6.10f1",
+        "editorVersion": "6000.6.10f1",
+        "pid": 6184,
+        "state": "ready",
+        "role": "main",
+        "instanceName": "Main Editor",
+        "frameCount": 884,
+        "playerLoopTicking": true
+      }
+    ],
+    "total": 1,
+    "nextPage": null,
+    "partial": false
+  },
+  "errors": [],
+  "warnings": []
+}

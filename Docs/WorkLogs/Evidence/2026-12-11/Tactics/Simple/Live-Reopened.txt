@@ -1,0 +1,1 @@
+PASS: 74 live tactical/flow assertions; eight visible controls, one-button brush cycling, common attack/skill, simultaneous coating contact, real cover break, wash prevented/applied and next-turn carry, nine residual shapes and boundary/fade/release, pure/mixed, defense exclusions, fixed pool and text bounds.

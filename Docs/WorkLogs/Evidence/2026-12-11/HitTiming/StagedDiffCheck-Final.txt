@@ -1,0 +1,42 @@
+Docs/WorkLogs/Evidence/2026-12-11/HitTiming/StagedDiffCheck.txt:2: trailing whitespace.
+++ 
+Docs/WorkLogs/Evidence/2026-12-11/HitTiming/StagedDiffCheck.txt:4: trailing whitespace.
+++ 
+Docs/WorkLogs/Evidence/2026-12-11/HitTiming/StagedDiffCheck.txt:6: trailing whitespace.
+++ 
+Docs/WorkLogs/Evidence/2026-12-11/HitTiming/StagedDiffCheck.txt:8: trailing whitespace.
+++ 
+Docs/WorkLogs/Evidence/2026-12-11/HitTiming/StagedDiffCheck.txt:10: trailing whitespace.
+++ 
+Docs/WorkLogs/Evidence/2026-12-11/HitTiming/StagedDiffCheck.txt:12: trailing whitespace.
+++ 
+Docs/WorkLogs/Evidence/2026-12-11/HitTiming/StagedDiffCheck.txt:14: trailing whitespace.
+++ 
+Docs/WorkLogs/Evidence/2026-12-11/HitTiming/StagedDiffCheck.txt:16: trailing whitespace.
+++ 
+Docs/WorkLogs/Evidence/2026-12-11/HitTiming/StagedDiffCheck.txt:18: trailing whitespace.
+++ 
+Docs/WorkLogs/Evidence/2026-12-11/HitTiming/StagedDiffCheck.txt:20: trailing whitespace.
+++ 
+Docs/WorkLogs/Evidence/2026-12-11/HitTiming/StagedDiffCheck.txt:22: trailing whitespace.
+++ 
+Docs/WorkLogs/Evidence/2026-12-11/HitTiming/StagedDiffCheck.txt:24: trailing whitespace.
+++ 
+Docs/WorkLogs/Evidence/2026-12-11/HitTiming/StagedDiffCheck.txt:26: trailing whitespace.
+++  at Script+<<Initialize>>d__0.MoveNext () [0x000f2] in eval.cs:8 
+Docs/WorkLogs/Evidence/2026-12-11/HitTiming/StagedDiffCheck.txt:28: trailing whitespace.
+++  at Unity.Pipeline.Compilation.EvalCodeCompiler.Run (Unity.Pipeline.Compilation.CompilationResult compilation, System.Boolean dryRun, System.Diagnostics.Stopwatch stopwatch, Unity.Pipeline.Telemetry.EvalAnalyticsDetails details) [0x00117] in .\Library\PackageCache\com.unity.pipeline@c0af79690db1\Runtime\Compilation\EvalCodeCompiler.cs:129 
+Docs/WorkLogs/Evidence/2026-12-11/HitTiming/StagedDiffCheck.txt:30: trailing whitespace.
+++  at Script.Check (System.Boolean ok, System.String text) [0x0001e] in eval.cs:18 
+Docs/WorkLogs/Evidence/2026-12-11/HitTiming/StagedDiffCheck.txt:32: trailing whitespace.
+++  at Script+<<Initialize>>d__0.MoveNext () [0x004d5] in eval.cs:39 
+Docs/WorkLogs/Evidence/2026-12-11/HitTiming/StagedDiffCheck.txt:34: trailing whitespace.
+++ 
+Docs/WorkLogs/Evidence/2026-12-11/Tactics/Brush/InspectRings.txt:2: trailing whitespace.
++  at Script+<<Initialize>>d__0.MoveNext () [0x000f2] in eval.cs:8 
+Docs/WorkLogs/Evidence/2026-12-11/Tactics/Brush/InspectRings.txt:3: trailing whitespace.
++  at Unity.Pipeline.Compilation.EvalCodeCompiler.Run (Unity.Pipeline.Compilation.CompilationResult compilation, System.Boolean dryRun, System.Diagnostics.Stopwatch stopwatch, Unity.Pipeline.Telemetry.EvalAnalyticsDetails details) [0x00117] in .\Library\PackageCache\com.unity.pipeline@c0af79690db1\Runtime\Compilation\EvalCodeCompiler.cs:129 
+Docs/WorkLogs/Evidence/2026-12-11/Tactics/Brush/Live-Exception.txt:2: trailing whitespace.
++  at Script.Check (System.Boolean ok, System.String text) [0x0001e] in eval.cs:18 
+Docs/WorkLogs/Evidence/2026-12-11/Tactics/Brush/Live-Exception.txt:3: trailing whitespace.
++  at Script+<<Initialize>>d__0.MoveNext () [0x004d5] in eval.cs:39 

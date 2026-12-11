@@ -1,0 +1,5 @@
+result: {"baseCommit":"3cfdcc84d09549dd6d027be1cff815f86b7902fe","openingActions":4,"afterSkillActions":4,"skillCharge":50,"selectedAfterAction":-1}
+diagnostics: []
+compileMs: 3380
+executeMs: 24
+assemblyName: PipelineRunScript_BaselineProbe_4ed52b147b9b462d952ee7338b7a200f

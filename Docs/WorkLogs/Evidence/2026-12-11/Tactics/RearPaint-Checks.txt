@@ -1,0 +1,1 @@
+PASS: 12 rear paint comparisons; verbatim HEAD DrawFloorPaint isolated on the same production transforms, seed1, four powers, air and landing ages; fixed pool, quiet counter unchanged.

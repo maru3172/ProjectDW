@@ -1,0 +1,11 @@
+{
+  "checkedAtKst": "2026-12-11 12:59:47 +09:00",
+  "markdownFiles": 50,
+  "stageAndCurrentLogs": 15,
+  "localLinkTargets": 1640,
+  "brokenLinksOrOtherFailures": 0,
+  "evidenceFiles": 28,
+  "evidenceBytes": 3180706,
+  "credentialPatternScan": "Markdown only; heuristic, not a complete secret audit",
+  "failures": []
+}

@@ -1,0 +1,46 @@
+{
+  "success": false,
+  "command": "recompile",
+  "data": {
+    "status": "completed",
+    "compiling": false,
+    "failed": true,
+    "compilationFailed": true,
+    "errors": [
+      {
+        "type": "compile-error",
+        "raw": "Assets\\ProjectDW\\Editor\\SharedActionTacticsTests.cs(46,25): error CS1061: 'CombatModel' does not contain a definition for 'TryResolveCounter' and no accessible extension method 'TryResolveCounter' accepting a first argument of type 'CombatModel' could be found (are you missing a using directive or an assembly reference?)",
+        "file": "Assets\\ProjectDW\\Editor\\SharedActionTacticsTests.cs",
+        "line": 46,
+        "column": 25,
+        "code": "CS1061",
+        "message": "'CombatModel' does not contain a definition for 'TryResolveCounter' and no accessible extension method 'TryResolveCounter' accepting a first argument of type 'CombatModel' could be found (are you missing a using directive or an assembly reference?)"
+      },
+      {
+        "type": "compile-error",
+        "raw": "Assets\\ProjectDW\\Editor\\SharedActionTacticsTests.cs(73,152): error CS1061: 'CombatModel' does not contain a definition for 'TryResolveCounter' and no accessible extension method 'TryResolveCounter' accepting a first argument of type 'CombatModel' could be found (are you missing a using directive or an assembly reference?)",
+        "file": "Assets\\ProjectDW\\Editor\\SharedActionTacticsTests.cs",
+        "line": 73,
+        "column": 152,
+        "code": "CS1061",
+        "message": "'CombatModel' does not contain a definition for 'TryResolveCounter' and no accessible extension method 'TryResolveCounter' accepting a first argument of type 'CombatModel' could be found (are you missing a using directive or an assembly reference?)"
+      }
+    ],
+    "warnings": [],
+    "summary": {
+      "errors": 2,
+      "warnings": 0
+    }
+  },
+  "errors": [
+    {
+      "code": "CS1061",
+      "message": "'CombatModel' does not contain a definition for 'TryResolveCounter' and no accessible extension method 'TryResolveCounter' accepting a first argument of type 'CombatModel' could be found (are you missing a using directive or an assembly reference?)"
+    },
+    {
+      "code": "CS1061",
+      "message": "'CombatModel' does not contain a definition for 'TryResolveCounter' and no accessible extension method 'TryResolveCounter' accepting a first argument of type 'CombatModel' could be found (are you missing a using directive or an assembly reference?)"
+    }
+  ],
+  "warnings": []
+}

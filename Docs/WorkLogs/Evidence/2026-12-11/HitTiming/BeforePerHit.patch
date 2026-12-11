@@ -1,0 +1,1469 @@
+diff --git a/Assets/ProjectDW/Editor/CombatImpactPlaybackTests.cs b/Assets/ProjectDW/Editor/CombatImpactPlaybackTests.cs
+index 915c924..4bac4ab 100644
+--- a/Assets/ProjectDW/Editor/CombatImpactPlaybackTests.cs
++++ b/Assets/ProjectDW/Editor/CombatImpactPlaybackTests.cs
+@@ -117,7 +117,7 @@ void Verify(CombatModel model,AttackSource source)
+                 Verify(model,AttackSource.Timed);
+             }
+             var counter=Fresh(0);
+-            for(int i=0;i<4;i++) { counter.SelectPainter(i); Check(counter.Wait() && counter.CompletePlayerAction(),"prepare counter enemy phase"); }
++            for(int i=0;i<CombatModel.TurnActionLimit;i++) { counter.SelectPainter(i); Check(counter.Wait() && counter.CompletePlayerAction(),"prepare counter enemy phase"); }
+             while(counter.Intent.Ranged)
+                 Check(counter.ApplyEnemyAction(TimingGrade.Perfect) && counter.CompleteResolution(),"block ranged enemy before melee counter");
+             Paint(counter.ActingEnemy,new PaintLayer(counter.Defender.Color,90));
+@@ -182,5 +182,64 @@ void Verify(CombatModel model,AttackSource source)
+             }
+             return $"PASS: {passed} impact delivery assertions across {scenarios} scenarios; no early HP/support, independent recipients, idempotent contacts, exact final rules, lethal chains.";
+         }
++
++        [MenuItem("ProjectDW/Run Character Attack Parts Tests")]
++        public static string RunAttackParts()
++        {
++            int checks=0,scenarios=0;
++            void Check(bool ok,string why){if(!ok)throw new InvalidOperationException(why);checks++;}
++            void Set(object o,string name,object value)=>o.GetType().GetProperty(name).SetValue(o,value);
++            string State(CombatModel m)=>string.Join(";",m.Enemies.Select(e=>$"{e.Health}/{e.Burn}/{e.BurnTurns}/{e.Stopped}/{e.ExposureBonus}/{e.DamageReduction}/{e.IceArmor}/{e.CounterReady}/"+string.Join(",",e.PaintLayers.Select(p=>$"{p.Color}:{p.Percent:R}"))))+"|"+string.Join(";",m.Painters.Select(p=>$"{p.Health}/{p.Shield}/{p.Charge}"));
++            CombatModel Fresh(int id)
++            {var m=new CombatModel();m.SetParty(new[]{id,(id+1)%18,(id+2)%18,(id+3)%18});m.StartBattle();foreach(var e in m.Enemies)Set(e,"Health",500);foreach(var p in m.Painters){Set(p,"Health",10);Set(p,"Charge",100);}return m;}
++            foreach(int id in Enumerable.Range(0,18))foreach(var grade in new[]{TimingGrade.Miss,TimingGrade.Good,TimingGrade.Perfect})foreach(bool skill in new[]{false,true})foreach(double start in new[]{0d,70d,90d})
++            {
++                scenarios++;var m=Fresh(id);if(start>0)m.Enemies[0].GetType().GetMethod("SetPaintLayers",BindingFlags.NonPublic|BindingFlags.Instance).Invoke(m.Enemies[0],new object[]{new[]{new PaintLayer(Pigment.Blue,start)}});
++                var playback=new CombatImpactPlayback(m);m.SelectPainter(0);m.BeginTiming(skill);Check(m.TryResolve(grade,out var result,skill ? AttackSource.Skill : AttackSource.Timed),"resolve a character attack");string expected=State(m);playback.Defer(result);
++                var strike=result.Contact?.Result ?? result.Steps[0];int count=PainterRoster.Get(id).AttackHits;
++                Check(count>=1 && count<=3,"profile hit count is bounded");
++                Check(!playback.ApplyStrikePart(-1,count,out _) && !playback.ApplyStrikePart(count,count,out _),"invalid part is rejected");
++                int damage=0;double paint=0;
++                for(int part=0;part<count;part++)
++                {
++                    int hp=m.Target.Health;double gauge=m.Target.PaintPercent;
++                    Check(playback.ApplyStrikePart(part,count,out var fragment),"next hit arrives once");damage+=fragment.Outgoing;paint+=fragment.IncomingPercent;
++                    Check(m.Target.Health==hp-fragment.Outgoing,"HP changes on this hit");
++                    Check(!playback.ApplyStrikePart(part,count,out _),"duplicate hit cannot repeat damage or paint");
++                    if(part<count-1)
++                    {
++                        Check(Math.Abs(m.Target.PaintPercent-gauge-fragment.IncomingPercent)<.000001,"paint changes simultaneously on intermediate hit");
++                        Check(!playback.StrikeComplete && !playback.ApplyStrikePart(part+1,count==3 ? 2 : 3,out _),"part count cannot change midway");
++                        if(result.Contact!=null)Check(!playback.ApplyTarget(0),"colour reaction cannot overtake unfinished attack");
++                    }
++                }
++                Check(playback.StrikeComplete && damage==strike.Outgoing && Math.Abs(paint-strike.IncomingPercent)<.000001,"slices conserve total damage and paint");
++                Check(m.ActionsRemaining==2,"multiple hits consume only one shared action");
++                if(result.Contact!=null)
++                {
++                    foreach(var ally in strike.Allies)playback.ApplyContactAlly(ally.PainterIndex);
++                    for(int i=0;i<strike.Splashes.Count;i++)playback.ApplyContactSplash(i);
++                }
++                for(int i=0;i<result.Steps.Count;i++)
++                {
++                    playback.ApplyTarget(i);
++                    for(int n=0;n<result.Steps[i].Splashes.Count;n++)playback.ApplySplash(i,n);
++                    foreach(var ally in result.Steps[i].Allies)playback.ApplyAlly(i,ally.PainterIndex);
++                }
++                Check(State(m)==expected,"final state mismatch id="+id+" grade="+grade+" skill="+skill+" paint="+start+" expected="+expected+" actual="+State(m));
++            }
++            foreach(int health in new[]{1,5,9})
++            {
++                var m=Fresh(2);Set(m.Target,"Health",health);var p=new CombatImpactPlayback(m);m.SelectPainter(0);m.BeginTiming();m.TryResolve(TimingGrade.Perfect,out var result);p.Defer(result);int delivered=0;
++                for(int i=0;i<3;i++){if(!p.ApplyStrikePart(i,3,out _))break;delivered++;if(!m.Target.Alive)break;}
++                Check(!m.Target.Alive && delivered==(health+3)/4 && p.StrikeComplete,"kill happens on its actual hit, not after the combo");
++                Check(!p.ApplyStrikePart(delivered,3,out _),"remaining hits are cancelled after death");
++            }
++            var physical=Fresh(2);var physicalPlayback=new CombatImpactPlayback(physical);var onlyDamage=new TurnResult(null,TimingGrade.Perfect,11,0,0,false,false,source:AttackSource.Timed,incomingPercent:0,actorIndex:0);physicalPlayback.Defer(onlyDamage);
++            int total=0;for(int part=0;part<3;part++){Check(physicalPlayback.ApplyStrikePart(part,3,out var fragment),"zero-paint contact supports physical-only future attack");total+=fragment.Outgoing;Check(physical.Target.PaintPercent==0,"physical-only contact never adds pigment");}
++            Check(total==11 && physical.Target.Health==489,"physical-only integer remainder is conserved");
++            Check(PainterRoster.All.Select(p=>p.AttackMotion).Distinct().Count()==5 && PainterRoster.All.Select(p=>p.AttackHits).Distinct().Count()==3,"roster has five motions and three hit counts independent of colour");
++            return $"PASS: {checks} character attack assertions across {scenarios} plans; 18 painters, three grades, basic/skill, three paint states; per-hit HP/paint, conservation, exact final rules, duplicate/order rejection, early lethal cancellation and zero-paint physical support.";
++        }
+     }
+ }
+diff --git a/Assets/ProjectDW/Editor/CombatModelTests.cs b/Assets/ProjectDW/Editor/CombatModelTests.cs
+index efaf3ef..2b8cbb4 100644
+--- a/Assets/ProjectDW/Editor/CombatModelTests.cs
++++ b/Assets/ProjectDW/Editor/CombatModelTests.cs
+@@ -41,7 +41,7 @@ TurnResult Hit(CombatModel m,int slot,TimingGrade grade=TimingGrade.Good,AttackS
+                 int start=turnCounter.BattleTurn;
+                 string openingIntent=turnCounter.IsBossRound ? CombatModel.EnemyIntents[0].Name : "잉크 튀기기";
+                 Check(turnCounter.Turn==0 && turnCounter.Intent.Name==openingIntent,"round-local enemy pattern still restarts");
+-                for(int slot=0;slot<4;slot++)
++                for(int slot=0;slot<CombatModel.TurnActionLimit;slot++)
+                 {
+                     Check(turnCounter.SelectPainter(slot) && turnCounter.Wait(),"prepare completed player turn");
+                     Finish(turnCounter);
+@@ -73,7 +73,7 @@ TurnResult Hit(CombatModel m,int slot,TimingGrade grade=TimingGrade.Good,AttackS
+             Check(setup.Party.Count==4 && setup.Palette.Count==4,"default four-painter team");
+             Check(setup.SetParty(new[]{0,1,2,9}) && setup.StartBattle(),"same-color characters may be fielded together");
+             var first=Hit(setup,0); Finish(setup);
+-            Check(!setup.CanAct(0) && setup.CanAct(1) && setup.CanAct(2) && setup.ActionsRemaining==3,"same-color painters have independent action budgets");
++            Check(!setup.CanAct(0) && setup.CanAct(1) && setup.CanAct(2) && setup.ActionsRemaining==2,"same-color painters have independent action budgets");
+             var second=Hit(setup,1); Check(second.ActorIndex==1 && second.Reaction==null && setup.Target.PaintPercent==60,"second red painter accumulates same target to sixty percent");
+             Finish(setup); Check(!setup.SelectPainter(0) && setup.SelectPainter(2),"spent painter cannot act twice");
+             Check(!setup.SetParty(new[]{0,3,6,9}) && !setup.SelectTarget(-1),"phase and target validation");
+@@ -175,6 +175,7 @@ TurnResult Hit(CombatModel m,int slot,TimingGrade grade=TimingGrade.Good,AttackS
+             Check(blueLayer.Reaction==null && multi.Target.PaintLayers.Select(l=>l.Color).SequenceEqual(new[]{Pigment.Red,Pigment.Blue}) && Near(multi.Target.PaintPercent,60),"two colors accumulate without an early burst");
+             Hit(multi,1); Finish(multi);
+             Check(Near(multi.Target.PaintPercent,90) && multi.Target.PaintLayers.Count==3,"three colors remain queued below one hundred");
++            while(multi.Phase==BattlePhase.Enemy) { Check(multi.ApplyEnemyAction(TimingGrade.Miss) && multi.CompleteResolution(),"carry the ninety-percent sequence into the next turn"); }
+             Check(multi.SelectPainter(3),"choose white for chain preview");
+             var forecast=multi.PreviewReactions();
+             Check(forecast.Count==3 && Near(multi.Target.PaintPercent,90) && multi.Target.PaintLayers.Count==3,"preview lists all three steps without mutating paint");
+@@ -183,12 +184,14 @@ TurnResult Hit(CombatModel m,int slot,TimingGrade grade=TimingGrade.Good,AttackS
+             Check(sequence.Steps[0].Reaction.RemainingPaint.Select(l=>l.Color).SequenceEqual(new[]{Pigment.Blue,Pigment.Yellow,Pigment.White}) && sequence.Steps[1].Reaction.RemainingPaint.Select(l=>l.Color).SequenceEqual(new[]{Pigment.Yellow,Pigment.White}),"each detonation removes only the leading layer before the next pair");
+             Check(sequence.ConsumedPercent==100 && Near(multi.Target.PaintPercent,20) && multi.Target.PaintLayers.Count==1 && multi.Target.Paint==Pigment.White,"one gauge consumed, exact incoming-color overflow starts next gauge");
+             Check(sequence.Outgoing==(sequence.Contact?.Result.Outgoing ?? 0)+sequence.Steps.Sum(s=>s.Outgoing) && sequence.Steps.Select(s=>s.Reaction.ContributionPercent).SequenceEqual(new[]{60d,60d,40d}) && sequence.Steps[2].Shielded>0 && sequence.Healed>0,"each chained pair uses its original share of the consumed full gauge for damage, support and echoes");
+-            Check(sequence.Contact!=null && sequence.Contact.Result.IncomingPercent==30 && sequence.Steps.All(s=>s.IncomingPercent==0) && multi.ActionsRemaining==0,"basic contact adds paint once and each later reaction spends no extra action");
++            Check(sequence.Contact!=null && sequence.Contact.Result.IncomingPercent==30 && sequence.Steps.All(s=>s.IncomingPercent==0) && multi.ActionsRemaining==2,"basic contact adds paint once and each later reaction spends no extra action");
+             var triple=Fresh(2,5,7,11); Paint(triple,0,Pigment.Red,40); Hit(triple,2); Finish(triple); var twoBursts=Hit(triple,1);
+             Check(twoBursts.Steps.Count==2 && twoBursts.Steps[0].Recipe==CombatModel.FindRecipe(Pigment.Red,Pigment.Blue) && twoBursts.Steps[1].Recipe==CombatModel.FindRecipe(Pigment.Blue,Pigment.Yellow) && triple.Target.PaintLayers.Count==0,"exact one hundred with three colors produces exactly RB then BY, with no final pure-color burst");
+             var pureOverflow=Fresh(0,2,7,11); Paint(pureOverflow,0,Pigment.Red,90); var over=Hit(pureOverflow,1);
+             Check(over.Reaction.IsPure && Near(pureOverflow.Target.PaintPercent,20) && pureOverflow.Target.Paint==Pigment.Red,"single-color burst also carries excess twenty percent forward");
+-            var repeat=Fresh(0,2,7,11); Set(repeat.Target,"Health",190); Hit(repeat,0); Finish(repeat); Hit(repeat,2); Finish(repeat); Hit(repeat,1); Finish(repeat); var repeatChain=Hit(repeat,3);
++            var repeat=Fresh(0,2,7,11); Set(repeat.Target,"Health",190); Hit(repeat,0); Finish(repeat); Hit(repeat,2); Finish(repeat); Hit(repeat,1); Finish(repeat);
++            while(repeat.Phase==BattlePhase.Enemy)Check(repeat.ApplyEnemyAction(TimingGrade.Miss) && repeat.CompleteResolution(),"carry repeated-color layers through the shared-action boundary");
++            var repeatChain=Hit(repeat,3);
+             Check(repeatChain.Steps.Count==3 && repeatChain.Steps[0].Reaction.BaseColor==Pigment.Red && repeatChain.Steps[1].Reaction.BaseColor==Pigment.Blue && repeatChain.Steps[1].Reaction.FinishColor==Pigment.Red,"same color separated by another color retains its place in the queue");
+             foreach(Pigment color in Enum.GetValues(typeof(Pigment)))
+             {
+@@ -219,7 +222,7 @@ CombatModel ChainTarget(int health)
+             foreach(int shield in new[]{0,3,50}) foreach(var defense in new[]{TimingGrade.Miss,TimingGrade.Perfect})
+             {
+                 var ward=Fresh();
+-                for(int i=0;i<4;i++) { ward.SelectPainter(i); ward.Wait(); ward.CompletePlayerAction(); }
++                for(int i=0;i<CombatModel.TurnActionLimit;i++) { ward.SelectPainter(i); ward.Wait(); ward.CompletePlayerAction(); }
+                 var recipient=ward.Defender; Set(recipient,"Shield",shield);
+                 int hp=recipient.Health,raw=ward.IncomingBeforeShield;
+                 Check(raw>0 && ward.CanDefend,"shielded hits retain the defense opportunity");
+@@ -259,7 +262,7 @@ CombatModel ChainTarget(int health)
+             Check(loss.Phase==BattlePhase.Lost,"all-four-painter defeat reaches loss");
+             return $"PASS: {passed} assertions; four independent slots, 18 passives, seven native pigments, 21 ratios, charge/skills, saturation, spread/chains, counters, 15 expeditions and retries.";
+         }
+-        public static async Task<string> PlayThrough()
++        public static async Task<string> PlayThrough(Action<CombatController> onVictory=null)
+         {
+             if(!EditorApplication.isPlaying) throw new InvalidOperationException("Play Mode required.");
+             async Task Until(Func<bool> condition,string label,double timeout=12)
+@@ -322,6 +325,7 @@ async Task Until(Func<bool> condition,string label,double timeout=12)
+                     if(!usedSkill && model.Phase==BattlePhase.Choose && model.Turn==turn && model.CanAct(actor)) throw new InvalidOperationException("Painter acted twice in one turn.");
+                 }
+                 if(model.Phase!=BattlePhase.Won || !GameObject.Find("End screen")) throw new InvalidOperationException("Boss victory missing.");
++                onVictory?.Invoke(c);
+                 c.Proceed();
+                 if(model.Round!=1 || model.Painters.Any(p=>p.Health!=24) || model.Enemies.Any(e=>e.PaintPercent!=0)) throw new InvalidOperationException("Retry leaked state.");
+                 c.ReturnToFormation();
+diff --git a/Assets/ProjectDW/Editor/PlayerTurnSkillTests.cs b/Assets/ProjectDW/Editor/PlayerTurnSkillTests.cs
+index 03f5e31..5242080 100644
+--- a/Assets/ProjectDW/Editor/PlayerTurnSkillTests.cs
++++ b/Assets/ProjectDW/Editor/PlayerTurnSkillTests.cs
+@@ -36,7 +36,7 @@ TurnResult Cast(CombatModel model,int slot)
+                 Check(model.TryResolve(TimingGrade.Good,out var hit,AttackSource.Skill),"skill resolves");
+                 int returned=hit.Allies.Where(a=>a.PainterIndex==slot).Sum(a=>a.Charge);
+                 Check(model.Painters[slot].Charge==charge-model.Painters[slot].Definition.SkillCost+returned,"only the fixed cost is spent; existing charge effects remain separate");
+-                Check(model.ActionsRemaining==actions && model.HasActed(slot)==acted,"skill preserves ordinary action budget and acted flag");
++                Check(model.ActionsRemaining==actions-1 && model.HasActed(slot)==acted,"skill consumes one shared action and preserves the ordinary acted flag");
+                 Check(model.CompletePlayerAction(),"complete skill after its effects");
+                 return hit;
+             }
+@@ -52,15 +52,15 @@ void Ordinary(CombatModel model,int slot)
+                 var before=Fresh(id); Set(before.Painters[0],"Charge",100); ClearPaint(before);
+                 Check(before.Painters[0].Definition.SkillCost==50,"confirmed skill cost is fifty");
+                 Cast(before,0);
+-                Check(before.CanAct(0) && before.ActionsRemaining==4,"skill before attack preserves that attack");
++                Check(before.CanAct(0) && before.ActionsRemaining==2,"skill before attack leaves two shared actions");
+                 ClearPaint(before); Ordinary(before,0);
+ 
+                 var after=Fresh(id); Ordinary(after,0); ClearPaint(after); Set(after.Painters[0],"Charge",100);
+                 Check(after.SelectPainter(0) && !after.BeginTiming() && !after.Wait(),"a spent painter may be selected for skill but cannot attack or wait again");
+                 Cast(after,0);
+-                Check(after.HasActed(0) && !after.CanAct(0) && after.ActionsRemaining==3,"skill after attack does not restore or spend ordinary actions");
++                Check(after.HasActed(0) && !after.CanAct(0) && after.ActionsRemaining==1,"skill after attack uses another shared action without restoring a basic attack");
+                 ClearPaint(after); Cast(after,0);
+-                Check(after.ActionsRemaining==3,"a second affordable skill remains independent");
++                Check(after.ActionsRemaining==0 && after.Phase==BattlePhase.Enemy,"a third shared action closes the player turn even when another painter has not acted");
+                 Set(after.Painters[0],"Charge",49);
+                 Check(!after.CanUseSkill(0) && !after.SelectPainter(0) && !after.BeginTiming(true),"spent painter cannot cast below the cost");
+                 Set(after.Painters[0],"Charge",50); Set(after.Painters[0],"Health",0);
+@@ -70,13 +70,13 @@ void Ordinary(CombatModel model,int slot)
+             var budget=Fresh(); Set(budget.Painters[0],"Charge",100); Cast(budget,0);
+             Check(budget.Painters[0].Charge==50,"plain skill keeps fifty from a full gauge");
+             ClearPaint(budget); Cast(budget,0);
+-            Check(budget.Painters[0].Charge==0 && !budget.CanUseSkill(0) && budget.ActionsRemaining==4,"two plain skills spend one hundred and preserve all attacks");
++            Check(budget.Painters[0].Charge==0 && !budget.CanUseSkill(0) && budget.ActionsRemaining==1,"two plain skills spend one hundred and two shared actions");
+ 
+             CombatModel LastActions()
+             {
+                 var model=Fresh(); Set(model.Painters[0],"Charge",50);
+-                for(int i=0;i<4;i++) Check(model.SelectPainter(i) && model.Wait() && model.CompletePlayerAction(),"spend each ordinary action");
+-                Check(model.Phase==BattlePhase.Choose && model.ActionsRemaining==0 && model.CanUseSkill(0),"keep the player turn for the last ready skill");
++                for(int i=1;i<3;i++) Check(model.SelectPainter(i) && model.Wait() && model.CompletePlayerAction(),"spend two shared actions while leaving the skill owner unspent");
++                Check(model.Phase==BattlePhase.Choose && model.ActionsRemaining==1 && model.CanUseSkill(0),"reserve the last shared action for a ready skill");
+                 return model;
+             }
+             var last=LastActions(); Cast(last,0);
+@@ -84,7 +84,7 @@ CombatModel LastActions()
+             var end=LastActions();
+             Check(end.EndPlayerTurn() && end.Phase==BattlePhase.Enemy && end.Painters[0].Charge==50,"explicit end turn preserves unused gauge");
+             Check(!end.CanUseSkill(0) && !end.SelectPainter(0) && !end.BeginTiming(true),"enemy turn rejects player skills");
+-            Check(!Fresh().EndPlayerTurn(),"end-turn shortcut is reserved for completed ordinary actions");
++            Check(Fresh().EndPlayerTurn(),"the player can voluntarily end early without spending stored skill charge");
+             var victory=LastActions();
+             foreach(var enemy in victory.Enemies) Set(enemy,"Health",1);
+             Set(victory.Enemies[1],"Health",0); Cast(victory,0);
+diff --git a/Assets/ProjectDW/Scripts/Combat/CombatController.cs b/Assets/ProjectDW/Scripts/Combat/CombatController.cs
+index 8583aed..195555a 100644
+--- a/Assets/ProjectDW/Scripts/Combat/CombatController.cs
++++ b/Assets/ProjectDW/Scripts/Combat/CombatController.cs
+@@ -17,7 +17,7 @@ public sealed class CombatController : MonoBehaviour
+         [SerializeField] BattleStage stage;
+         [SerializeField] BattleHud hud;
+         [SerializeField] CinemachineCamera cameraRig;
+-        public CombatModel Model { get; } = new CombatModel();
++        public CombatModel Model { get; } = new CombatModel(Environment.TickCount);
+         public BattleStage Stage => stage;
+         public event Action Changed;
+         public bool Paused { get; private set; }
+@@ -101,10 +101,11 @@ void Update()
+                     if(keyboard.fKey.wasPressedThisFrame) UseSkill();
+                     if(keyboard.qKey.wasPressedThisFrame) CycleTarget(-1);
+                     if(keyboard.eKey.wasPressedThisFrame) CycleTarget(1);
+-                    if(keyboard.digit1Key.wasPressedThisFrame) ChoosePainter(0);
+-                    if(keyboard.digit2Key.wasPressedThisFrame) ChoosePainter(1);
+-                    if(keyboard.digit3Key.wasPressedThisFrame) ChoosePainter(2);
+-                    if(keyboard.digit4Key.wasPressedThisFrame) ChoosePainter(3);
++                    bool quick=keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed;
++                    if(keyboard.digit1Key.wasPressedThisFrame) {if(quick)QuickAttack(0);else ChoosePainter(0);}
++                    if(keyboard.digit2Key.wasPressedThisFrame) {if(quick)QuickAttack(1);else ChoosePainter(1);}
++                    if(keyboard.digit3Key.wasPressedThisFrame) {if(quick)QuickAttack(2);else ChoosePainter(2);}
++                    if(keyboard.digit4Key.wasPressedThisFrame) {if(quick)QuickAttack(3);else ChoosePainter(3);}
+                 }
+             }
+             if(cameraRig)
+@@ -135,9 +136,13 @@ public void CyclePainter(int direction)
+         }
+         public void UseSkill()
+         {
+-            if(Paused || !Model.CanUseSkill(Model.SelectedPainterIndex)) return;
+-            usingSkill=true; Proceed();
++            if(Paused || !Model.CanUseSkill(Model.SelectedPainterIndex))return;
++            usingSkill=true;Proceed();
+         }
++        public void QuickAttack(int index)
++        {if(!Paused && Model.CanAct(index)){ChoosePainter(index);Proceed();}}
++        public void QuickSkill(int index)
++        {if(!Paused && Model.CanUseSkill(index)){ChoosePainter(index);UseSkill();}}
+         public void ChooseRecipe(int index)
+         {
+             if(Paused || index<0 || index>=CombatModel.Recipes.Count || !Model.SelectRecipe(CombatModel.Recipes[index])) return;
+@@ -156,8 +161,7 @@ void CycleTarget(int direction)
+         void SelectNextPainter()
+         {
+             if(Model.Selected.Count != 0) return;
+-            for(int i=0;i<Model.Painters.Count;i++) if(Model.CanAct(i)) { Model.SelectPainter(i); FocusedColor=i; break; }
+-            if(Model.Selected.Count==0) for(int i=0;i<Model.Painters.Count;i++) if(Model.CanUseSkill(i)) { Model.SelectPainter(i); FocusedColor=i; break; }
++            FocusedColor=-1;
+         }
+         public void Wait()
+         {
+@@ -175,7 +179,7 @@ public void Proceed()
+                 pendingGrade = null;
+                 LastJudgment = "";
+                 LastMessage = "붓이 앞으로 휘둘러질 때 Space / A";
+-                stage.BeginPlayerSwing(Model.Selected[0], Model.Intent,Model.SelectedPainterIndex);
++                stage.BeginPlayerSwing(Model.Selected[0], Model.Intent,Model.SelectedPainterIndex,usingSkill);
+                 Refresh();
+             }
+             else if(Model.Phase==BattlePhase.Timing) QueueAttackInput();
+@@ -221,22 +225,30 @@ void Resolve(TimingGrade grade)
+             ActivePainterIndex=result.ActorIndex;
+             ResolvedTurns++;
+             AppliedPaint = result.Recipe;
+-            LastJudgment=result.Source==AttackSource.Skill ? $"스킬 효과 · {Model.Painters[result.ActorIndex].Definition.SkillName}" : grade==TimingGrade.Perfect?"Perfect! · 최대 위력 · 피해 +6":grade==TimingGrade.Good?"타이밍 성공 · 피해 +3":"타이밍을 놓쳤어요 · 기본 효과 발동";
++            int timingBonus=grade==TimingGrade.Perfect ? 6 : grade==TimingGrade.Good ? 3 : 0;
++            LastJudgment=result.Source==AttackSource.Skill ? $"스킬 효과 · {Model.Painters[result.ActorIndex].Definition.SkillName}" : grade==TimingGrade.Perfect?$"Perfect! · 최대 위력 · 피해 +{timingBonus}":grade==TimingGrade.Good?$"타이밍 성공 · 피해 +{timingBonus}":"타이밍을 놓쳤어요 · 기본 효과 발동";
+             LastMessage=$"{Model.Painters[result.ActorIndex].Name} · "+(result.Recipe != null ? $"{result.Recipe.Name} 발동 · " : $"{Expeditions.ColorName(result.Actor)} {Model.Target.PaintPercent:0}% · ")+$"{result.Outgoing} 피해"+
+                 (result.BrokeGuard?" · 방어 파괴":"")+
+                 (result.Healed>0?$" · 체력 {result.Healed} 회복":"");
+             Refresh(); StartCoroutine(Present(result,true,impacts));
+         }
+-        void ApplyContact(TurnResult result,CombatImpactPlayback impacts)
++        bool ApplyAttackPart(TurnResult result,CombatImpactPlayback impacts,int part,int count)
++        {
++            if(!impacts.ApplyStrikePart(part,count,out var fragment))return false;
++            if(impacts.StrikeComplete)ApplyContact(result,impacts,true,fragment);
++            else {if(result.Reaction!=null && Model.Enemies[result.TargetIndex].PaintPercent>=100)stage.PrepareStackPreview(result.TargetIndex,result.Reaction);hud.ShowImpact(fragment,false,false);PlayImpact(fragment,false);Refresh();}
++            return Model.Enemies[result.TargetIndex].Alive;
++        }
++        void ApplyContact(TurnResult result,CombatImpactPlayback impacts,bool delivered=false,TurnResult? fragment=null)
+         {
+             if(result.Source==AttackSource.Skill)
+             {
+                 var strike=result.Contact?.Result ?? (result.Steps.Count>0 ? result.Steps[0] : result);
+                 int skillArmor=Model.Enemies[strike.TargetIndex].IceArmor;
+                 if(result.Reaction!=null)stage.PrepareStackPreview(strike.TargetIndex,result.Reaction);
+-                if(!(result.Contact!=null ? impacts.ApplyContact() : impacts.ApplyTarget(0)))return;
++                if(!delivered && !(result.Contact!=null ? impacts.ApplyContact() : impacts.ApplyTarget(0)))return;
+                 if(skillArmor>0 && Model.Enemies[strike.TargetIndex].IceArmor==0)stage.ShowEnemyArmorBreak(strike.TargetIndex);
+-                hud.ShowImpact(strike,false);ShowPassive(strike);PlayImpact(strike);
++                hud.ShowImpact(fragment ?? strike,false);ShowPassive(strike);PlayImpact(strike);
+                 stage.ShowSkillContactPaint(strike,splash=>
+                 {
+                     var hit=strike.Splashes[splash];int splashArmor=Model.Enemies[hit.TargetIndex].IceArmor;
+@@ -252,23 +264,23 @@ void ApplyContact(TurnResult result,CombatImpactPlayback impacts)
+                 {
+                     int contactArmor=Model.Enemies[result.TargetIndex].IceArmor;
+                     stage.PrepareStackPreview(result.TargetIndex,result.Reaction);
+-                    if(!impacts.ApplyContact())return;
++                    if(!delivered && !impacts.ApplyContact())return;
+                     if(contactArmor>0 && Model.Enemies[result.TargetIndex].IceArmor==0)stage.ShowEnemyArmorBreak(result.TargetIndex);
+                     var strike=result.Contact.Result;
+                     foreach(var ally in strike.Allies)if(impacts.ApplyContactAlly(ally.PainterIndex) && !string.IsNullOrEmpty(strike.PassiveTriggered))
+                     {stage.ShowAllyEffect(strike,ally.PainterIndex);hud.ShowAllyImpact(ally,Palette.PigmentColor(strike.Actor),false);}
+-                    hud.ShowImpact(strike,false);ShowPassive(strike);PlayImpact(strike);Refresh();
++                    hud.ShowImpact(fragment ?? strike,false);ShowPassive(strike);PlayImpact(strike);Refresh();
+                 }
+                 stage.PrepareStackPreview(result.TargetIndex,result.Reaction);return;
+             }
+             if(result.Source==AttackSource.Skill || impacts==null) return;
+             int armor=Model.Enemies[result.TargetIndex].IceArmor;
+-            if(!impacts.ApplyTarget(0)) return;
++            if(!delivered && !impacts.ApplyTarget(0)) return;
+             if(armor>0 && Model.Enemies[result.TargetIndex].IceArmor==0) stage.ShowEnemyArmorBreak(result.TargetIndex);
+             var first=result.Steps.Count>0 ? result.Steps[0] : result;
+             foreach(var ally in first.Allies) if(impacts.ApplyAlly(0,ally.PainterIndex) && !string.IsNullOrEmpty(first.PassiveTriggered))
+             {stage.ShowAllyEffect(first,ally.PainterIndex);hud.ShowAllyImpact(ally,Palette.PigmentColor(first.Actor),false);}
+-            hud.ShowImpact(first,false); ShowPassive(first); PlayImpact(first); Refresh();
++            hud.ShowImpact(fragment ?? first,false); ShowPassive(first); PlayImpact(first); Refresh();
+         }
+         void ShowPassive(TurnResult result)
+         {
+@@ -359,7 +371,7 @@ IEnumerator Present(TurnResult result, bool showAttack = true,CombatImpactPlayba
+         {
+             if(showAttack)
+             {
+-                yield return stage.FinishPlayerSwing(result,()=>ApplyContact(result,impacts));
++                yield return stage.FinishPlayerSwing(result,null,(part,count)=>ApplyAttackPart(result,impacts,part,count));
+                 ActivePainterIndex=-1;
+                 Refresh();
+                 yield return PresentEffects(result,impacts);
+@@ -442,7 +454,10 @@ TimingGrade OnEnemyImpact(EnemyIntent intent, TurnResult result)
+             int shieldBefore=Model.Defender.Shield;
+             int healthBefore=Model.Defender.Health;
+             int enemyHealthBefore=Model.ActingEnemy.Health;
++            double paintBefore=Model.ActingEnemy.PaintPercent;
+             if (!Model.ApplyEnemyAction(defense)) return TimingGrade.Miss;
++            double washed=paintBefore-Model.ActingEnemy.PaintPercent;
++            if(washed>0){stage.ShowPaintWash(IndexOfActingEnemy());hud.ShowPaintWash(IndexOfActingEnemy(),washed);}
+             int burnDamage=enemyHealthBefore-Model.ActingEnemy.Health;
+             if(burnDamage>0) {stage.ShowBurnHit(IndexOfActingEnemy(),burnDamage);hud.ShowBurnHit(IndexOfActingEnemy(),burnDamage);}
+             int absorbed=shieldBefore-Model.Defender.Shield;
+@@ -462,7 +477,7 @@ TimingGrade OnEnemyImpact(EnemyIntent intent, TurnResult result)
+             else if (intent.Guard)
+                 LastMessage = result.BrokeGuard ? "잉크짐승의 껍질이 깨졌어요." : "잉크짐승이 껍질 속에 웅크렸어요.";
+             else if (result.Stopped)
+-                LastMessage = "덩굴이 잉크 돌진을 막았어요.";
++                { LastMessage = "저지 · "+intent.Name;if(intent.CleansesPaint)hud.ShowTacticalOutcome(IndexOfActingEnemy(),"지우기 저지 · 색 보존"); }
+             else if (result.Incoming == 0)
+                 LastMessage = $"{intent.Name} · 피해를 막았어요.";
+             else
+@@ -561,12 +576,12 @@ AudioClip PaintSound(string label,float duration,int seed,float weight,bool dens
+             }
+             var clip=AudioClip.Create(label,samples.Length,1,rate,false);clip.SetData(samples,0);clips.Add(clip);return clip;
+         }
+-        void PlayImpact(TurnResult result)
++        void PlayImpact(TurnResult result,bool finishing=true)
+         {
+             if(result.Reaction!=null)
+             {if(SoundEnabled && sfx && burstHit)sfx.PlayOneShot(result.Reaction.IsPure ? pureBurst : burstHit,new ReactionFeedbackProfile(result.Reaction).Sound);}
+-            else Play(result.Source==AttackSource.Skill || result.Source==AttackSource.Counter ? skillHit : hit);
+-            if(result.Critical)Play(criticalHit);
++            else if(SoundEnabled && sfx)sfx.PlayOneShot(result.Source==AttackSource.Skill || result.Source==AttackSource.Counter ? skillHit : hit,finishing ? 1 : .65f);
++            if(result.Critical && finishing)Play(criticalHit);
+         }
+         void Play(AudioClip clip) { if(SoundEnabled && sfx && clip) sfx.PlayOneShot(clip); }
+         void OnDestroy()
+diff --git a/Assets/ProjectDW/Scripts/Combat/CombatImpactPlayback.cs b/Assets/ProjectDW/Scripts/Combat/CombatImpactPlayback.cs
+index 947438a..795aa7f 100644
+--- a/Assets/ProjectDW/Scripts/Combat/CombatImpactPlayback.cs
++++ b/Assets/ProjectDW/Scripts/Combat/CombatImpactPlayback.cs
+@@ -14,6 +14,9 @@ public sealed class CombatImpactPlayback
+         bool[][] splashes,allies;
+         StrikeImpact contact;
+         bool contactApplied;
++        int strikeDamageApplied,strikePartsDelivered,strikePartCount;
++        double strikePaintApplied;
++        public bool StrikeComplete => steps!=null && (contact!=null ? contactApplied : targets[0]);
+         bool[] contactSplashes,contactAllies;
+ 
+         public CombatImpactPlayback(CombatModel model)
+@@ -46,12 +49,34 @@ public void Defer(TurnResult result)
+             }
+         }
+ 
++        public bool ApplyStrikePart(int part,int count,out TurnResult fragment)
++        {
++            fragment=default;
++            if(steps==null || StrikeComplete || count<1 || count>3 || part!=strikePartsDelivered || part>=count || strikePartCount!=0 && strikePartCount!=count)return false;
++            var strike=contact?.Result ?? steps[0];if(strike.Reaction!=null)return false;
++            strikePartCount=count;
++            var target=model.Enemies[strike.TargetIndex];if(!target.Alive)return false;
++            int cumulative=(int)((long)strike.Outgoing*(part+1)/count);
++            int damage=cumulative-strikeDamageApplied;
++            double cumulativePaint=strike.IncomingPercent*(part+1)/count;
++            double paint=cumulativePaint-strikePaintApplied;
++            target.Health=Math.Max(0,target.Health-damage);
++            strikeDamageApplied=cumulative;strikePaintApplied=cumulativePaint;strikePartsDelivered++;
++            bool complete=part==count-1 || !target.Alive;
++            if(complete)
++            {
++                strike.TargetEffects?.ApplyTo(target);
++                if(contact!=null)contactApplied=true;else targets[0]=true;
++            }
++            else if(paint>0)target.AddPaint(strike.Actor,paint);
++            fragment=strike.WithStrikeSlice(damage,paint);return true;
++        }
+         public bool ApplyContact()
+         {
+             if(steps==null || contact==null || contactApplied)return false;
+             contactApplied=true;
+             var strike=contact.Result;var target=model.Enemies[strike.TargetIndex];
+-            target.Health=Math.Max(0,target.Health-strike.Outgoing);strike.TargetEffects?.ApplyTo(target);
++            target.Health=Math.Max(0,target.Health-(strike.Outgoing-strikeDamageApplied));strike.TargetEffects?.ApplyTo(target);
+             return true;
+         }
+         public bool ApplyContactSplash(int index)
+@@ -76,7 +101,7 @@ public bool ApplyTarget(int step)
+             if(steps==null || contact!=null && !contactApplied || step<0 || step>=steps.Count || targets[step]) return false;
+             targets[step]=true;
+             var hit=steps[step]; var target=model.Enemies[hit.TargetIndex];
+-            target.Health=Math.Max(0,target.Health-hit.Outgoing);
++            target.Health=Math.Max(0,target.Health-(hit.Outgoing-(step==0 && contact==null ? strikeDamageApplied : 0)));
+             hit.TargetEffects?.ApplyTo(target);
+             return true;
+         }
+diff --git a/Assets/ProjectDW/Scripts/Combat/CombatModel.cs b/Assets/ProjectDW/Scripts/Combat/CombatModel.cs
+index 21cfd5b..0a87f41 100644
+--- a/Assets/ProjectDW/Scripts/Combat/CombatModel.cs
++++ b/Assets/ProjectDW/Scripts/Combat/CombatModel.cs
+@@ -56,8 +56,9 @@ public readonly struct EnemyIntent
+         public bool Guard { get; }
+         public bool Charge { get; }
+         public bool Ranged { get; }
+-        internal EnemyIntent(string name, string description, int damage, bool guard = false, bool charge = false, bool ranged = false)
+-        { Name = name; Description = description; Damage = damage; Guard = guard; Charge = charge; Ranged = ranged; }
++        public bool CleansesPaint { get; }
++        internal EnemyIntent(string name, string description, int damage, bool guard = false, bool charge = false, bool ranged = false,bool cleansesPaint=false)
++        { Name = name; Description = description; Damage = damage; Guard = guard; Charge = charge; Ranged = ranged; CleansesPaint=cleansesPaint; }
+     }
+ 
+     public sealed class StrikeImpact
+@@ -101,6 +102,9 @@ public TurnResult(MixRecipe recipe, TimingGrade grade, int outgoing, int incomin
+             Healed = healed; Stopped = stopped; BrokeGuard = brokeGuard; Actor = actor; TargetIndex = targetIndex; ConsumedPercent = consumedPercent;
+             Source=source; Strength=strength; Reaction=reaction; IncomingPercent=incomingPercent;
+             Shielded=shielded>=0 ? shielded : recipe?.Shield ?? 0; DamageReduced=damageReduced; ExposureGranted=exposureGranted; }
++        internal TurnResult WithStrikeSlice(int damage,double paint)
++            => new TurnResult(Recipe,Grade,damage,Incoming,Healed,Stopped,BrokeGuard,Actor,TargetIndex,ConsumedPercent,Source,Strength,Reaction,paint,
++                Shielded,DamageReduced,ExposureGranted,ActorIndex,ChargeGained,PassiveTriggered,Splashes,Allies,Steps,TargetEffects,Contact);
+         internal TurnResult WithTargetEffects(EnemyEffectState effects)
+             => new TurnResult(Recipe,Grade,Outgoing,Incoming,Healed,Stopped,BrokeGuard,Actor,TargetIndex,ConsumedPercent,Source,Strength,Reaction,IncomingPercent,
+                 Shielded,DamageReduced,ExposureGranted,ActorIndex,ChargeGained,PassiveTriggered,Splashes,Allies,Steps,effects,Contact);
+@@ -190,6 +194,8 @@ public sealed class CombatModel
+         public const int MaxEnemyHealth = 190;
+         public const int CounterDamage = 6;
+         public const int BaseDamage = 6;
++        public const int TurnActionLimit = 3;
++        public const double PaintWashAmount = 25;
+         public const double WeakPaintPercent = 10;
+         public const double StrongPaintPercent = 30;
+         public const double FinisherBonus = 1.2;
+@@ -258,6 +264,8 @@ public sealed class CombatModel
+         int enemyCursor;
+         bool enemyActionApplied;
+         bool counterPending;
++        int actionsSpent;
++        public int EncounterSeed { get; }
+         public IReadOnlyList<Pigment> Palette => paletteView;
+         public IReadOnlyList<Pigment> Selected => selectedView;
+         public BattlePhase Phase { get; private set; } = BattlePhase.Setup;
+@@ -275,7 +283,7 @@ public sealed class CombatModel
+         public MapDefinition Location => Expeditions.Get(Map);
+         public int Round { get; private set; } = 1;
+         public bool IsBossRound => Round == 3;
+-        public int ActionsRemaining => painters.FindAll(p => p.Alive && !acted.Contains(p.Definition.Id)).Count;
++        public int ActionsRemaining => Math.Max(0,TurnActionLimit-actionsSpent);
+         public int Turn { get; private set; }
+         // Zero-based across all rounds; Turn remains round-local for enemy patterns.
+         public int BattleTurn { get; private set; }
+@@ -285,13 +293,19 @@ public EnemyIntent IntentFor(int index)
+         {
+             if (enemies.Count == 0) return default;
+             EnemyIntent intent;
+-            if (enemies[index].IsBoss) intent=Intents[Turn % Intents.Length];
++            if (enemies[index].IsBoss) intent=Intents[PatternBeat(index,Intents.Length)];
+             else
+             {
+-                intent=EnemyRoster.Intent(enemies[index].Species,Turn,index);
++                intent=EnemyRoster.Intent(enemies[index].Species,PatternBeat(index,3),index);
+             }
+             bool rally=enemies.Exists(e=>e.Alive && !e.Stopped && e.Trait==EnemyTrait.BellKeeper);
+-            return rally && intent.Damage>0 ? new EnemyIntent(intent.Name,"경종 지원 +2 · "+(intent.Damage+2)+" 피해",intent.Damage+2,intent.Guard,intent.Charge,intent.Ranged) : intent;
++            return rally && intent.Damage>0 ? new EnemyIntent(intent.Name,"경종 지원 +2 · "+(intent.Damage+2)+" 피해",intent.Damage+2,intent.Guard,intent.Charge,intent.Ranged,intent.CleansesPaint) : intent;
++        }
++        public int ProtectorIndex(int target)
++        {
++            if(target<0 || target>=enemies.Count || !enemies[target].Alive)return -1;
++            for(int i=0;i<enemies.Count;i++)if(i!=target && Math.Abs(i-target)==1 && enemies[i].Alive && !enemies[i].Stopped && enemies[i].ExposureBonus<5 && IntentFor(i).Guard)return i;
++            return -1;
+         }
+         public bool CanEnemyRiposte(int enemyIndex,int painterIndex) => Phase==BattlePhase.Resolving && enemyIndex>=0 && enemyIndex<enemies.Count && painterIndex>=0 && painterIndex<painters.Count && enemies[enemyIndex].Alive && enemies[enemyIndex].CounterReady && !enemies[enemyIndex].Stopped && painters[painterIndex].Alive;
+         public bool ApplyEnemyRiposte(int enemyIndex,int painterIndex,out int healthDamage,out int absorbed)
+@@ -305,7 +319,16 @@ public bool ApplyEnemyRiposte(int enemyIndex,int painterIndex,out int healthDama
+         }
+         public bool Finished => Phase == BattlePhase.Won || Phase == BattlePhase.Lost;
+         public MixRecipe SelectedRecipe => selected.Count == 1 && Target?.Paint is Pigment paint ? FindRecipe(paint, selected[0]) : null;
+-        public CombatModel() { paletteView = palette.AsReadOnly(); selectedView = selected.AsReadOnly(); enemyView = enemies.AsReadOnly(); painterView = painters.AsReadOnly(); }
++        public CombatModel(int encounterSeed=0) { EncounterSeed=encounterSeed;paletteView = palette.AsReadOnly(); selectedView = selected.AsReadOnly(); enemyView = enemies.AsReadOnly(); painterView = painters.AsReadOnly(); }
++        int PatternBeat(int index,int count)
++        {
++            if(EncounterSeed==0)return Turn%count;
++            // Shuffle a bounded bag of the species' existing patterns; reads never reroll the plan.
++            uint hash=unchecked((uint)EncounterSeed+(uint)(Round*397+(int)Map*7919+index*101+Turn/count*65537));
++            hash^=hash>>16;hash*=0x7feb352d;hash^=hash>>15;hash*=0x846ca68b;hash^=hash>>16;
++            int offset=(int)(hash%(uint)count),stride=(hash&256)==0 ? 1 : count-1;
++            return (offset+Turn%count*stride)%count;
++        }
+         static bool Valid(Pigment pigment) => pigment >= Pigment.Red && pigment <= Pigment.Purple;
+         public static MixRecipe FindRecipe(Pigment a, Pigment b)
+         { foreach (var recipe in Recipes) if (recipe.Matches(a,b)) return recipe; return null; }
+@@ -315,10 +338,10 @@ public static MixRecipe FindRecipe(Pigment a, Pigment b)
+         public int IncomingDamage => Math.Max(0,IncomingBeforeShield-(Defender?.Shield ?? 0));
+         public bool CanDefend => Phase == BattlePhase.Enemy && !enemyActionApplied && IncomingBeforeShield > 0;
+         public bool HasActed(Pigment color) => !painters.Exists(p=>p.Color==color && p.Alive && !acted.Contains(p.Definition.Id));
+-        public bool CanAct(Pigment color) => Phase==BattlePhase.Choose && !HasActed(color);
++        public bool CanAct(Pigment color) => Phase==BattlePhase.Choose && ActionsRemaining>0 && !HasActed(color);
+         public bool HasActed(int index) => index>=0 && index<painters.Count && acted.Contains(painters[index].Definition.Id);
+-        public bool CanAct(int index) => Phase==BattlePhase.Choose && index>=0 && index<painters.Count && painters[index].Alive && !acted.Contains(painters[index].Definition.Id);
+-        public bool CanUseSkill(int index) => Phase==BattlePhase.Choose && index>=0 && index<painters.Count && painters[index].SkillReady;
++        public bool CanAct(int index) => Phase==BattlePhase.Choose && ActionsRemaining>0 && index>=0 && index<painters.Count && painters[index].Alive && !acted.Contains(painters[index].Definition.Id);
++        public bool CanUseSkill(int index) => Phase==BattlePhase.Choose && ActionsRemaining>0 && index>=0 && index<painters.Count && painters[index].SkillReady;
+         public bool CanSelectPainter(int index) => CanAct(index) || CanUseSkill(index);
+         public bool SelectPainter(int index)
+         {
+@@ -409,8 +432,9 @@ public bool TryResolve(TimingGrade grade, out TurnResult result, AttackSource so
+             if (Phase != BattlePhase.Timing || selected.Count != 1 ||
+                 grade < TimingGrade.Miss || grade > TimingGrade.Perfect || source < AttackSource.Normal || source > AttackSource.Skill) return false;
+             var painter=SelectedPainter;
+-            if(painter==null || !painter.Alive || (source==AttackSource.Skill ? !painter.SkillReady : acted.Contains(painter.Definition.Id))) return false;
++            if(painter==null || !painter.Alive || ActionsRemaining==0 || (source==AttackSource.Skill ? !painter.SkillReady : acted.Contains(painter.Definition.Id))) return false;
+             if(source==AttackSource.Skill) painter.Charge-=painter.Definition.SkillCost;
++            actionsSpent++;
+             if(source==AttackSource.Timed && grade==TimingGrade.Miss) source=AttackSource.Normal;
+             result=ResolveHit(TargetIndex,painter,grade,source);
+             if(source!=AttackSource.Skill) acted.Add(painter.Definition.Id);
+@@ -482,14 +506,37 @@ public MixReaction PreviewReaction(bool skill=false)
+         }
+         public string ActionPreview(bool skill=false)
+         {
+-            if(SelectedPainter==null || Target==null) return "화가와 적을 선택하세요";
+-            var painter=SelectedPainter;
+-            double dose=PaintDose(painter,TimingGrade.Perfect,skill ? AttackSource.Skill : AttackSource.Timed,Target);
+-            var reactions=PreviewReactions(skill);
+-            if(reactions.Count==0) return $"성공 시 {Math.Min(100,Target.PaintPercent+dose):0}% / 100% · 색을 순서대로 쌓기";
+-            var names=new List<string>(); foreach(var reaction in reactions) names.Add(reaction.Recipe.Name);
+-            double overflow=Math.Max(0,Target.PaintPercent+dose-100);
+-            return $"100% · {reactions.Count}연쇄: "+string.Join(" → ",names)+(overflow>0 ? $" · 다음 게이지 {Expeditions.ColorName(painter.Color)} {overflow:0}%" : "")+"\n"+reactions[0].Recipe.Description;
++            return SelectedPainter==null || Target==null ? "화가와 적 선택" : ChoicePreview(SelectedPainterIndex,skill);
++        }
++        public CombatModel PreviewAction(int painterIndex,bool skill=false,TimingGrade grade=TimingGrade.Perfect,int targetIndex=-1)
++            => PreviewAction(painterIndex,skill,grade,out _,targetIndex);
++        CombatModel PreviewAction(int painterIndex,bool skill,TimingGrade grade,out TurnResult result,int targetIndex=-1)
++        {
++            result=default;
++            int previewTarget=targetIndex<0 ? TargetIndex : targetIndex;
++            if(!(skill ? CanUseSkill(painterIndex) : CanAct(painterIndex)) || previewTarget<0 || previewTarget>=enemies.Count || !enemies[previewTarget].Alive)return null;
++            var copy=new CombatModel(EncounterSeed) {Map=Map,Round=Round,Turn=Turn,BattleTurn=BattleTurn,Phase=BattlePhase.Choose,TargetIndex=previewTarget,actionsSpent=actionsSpent};
++            copy.party.Clear();copy.party.AddRange(party);copy.SyncPalette();
++            copy.painters.Clear();foreach(var painter in painters)copy.painters.Add(new PainterState(painter.Definition.Id) {Health=painter.Health,Shield=painter.Shield,Charge=painter.Charge});
++            foreach(var target in enemies)
++            {
++                var clone=new EnemyState(target.Name,target.MaxHealth,target.IsBoss,target.Trait,target.Species) {Health=target.Health};
++                new EnemyEffectState(target).ApplyTo(clone);copy.enemies.Add(clone);
++            }
++            foreach(int id in acted)copy.acted.Add(id);
++            if(!copy.SelectPainter(painterIndex) || !copy.BeginTiming(skill) || !copy.TryResolve(grade,out result,skill ? AttackSource.Skill : AttackSource.Timed))return null;
++            return copy;
++        }
++        public string ChoicePreview(int painterIndex,bool skill=false,int targetIndex=-1)
++        {
++            var copy=PreviewAction(painterIndex,skill,TimingGrade.Perfect,out var result,targetIndex);if(copy==null)return "";
++            var target=enemies[copy.TargetIndex];int damage=target.Health-copy.Target.Health;
++            string outcome=!copy.Target.Alive ? "처치" : $"색 {copy.Target.PaintPercent:0}%";
++            var actor=painters[painterIndex];int reactions=0;var names=new List<string>();
++            foreach(var step in result.Steps)if(step.Reaction!=null){reactions++;if(names.Count<2)names.Add(step.Reaction.Recipe.Name);}
++            string benefit=result.BrokeGuard && !target.Stopped ? " · 호위 해제" : copy.Target.Stopped && !target.Stopped ? " · 저지" : copy.Target.DamageReduction>target.DamageReduction ? $" · 약화{copy.Target.DamageReduction}" : copy.painters[painterIndex].Health>actor.Health ? " · 회복" : copy.painters[painterIndex].Shield>actor.Shield ? " · 보호" : "";
++            if(reactions>0)return $"피해 {damage} · {(copy.Target.Alive ? reactions+"연쇄" : "처치")}\n{string.Join("→",names)}{(reactions>2 ? "…" : "")} {copy.Target.PaintPercent:0}%{(reactions==1 ? benefit : "")}";
++            return $"피해 {damage} · {outcome}{benefit}";
+         }
+         TurnResult ResolveHit(int index,PainterState painter,TimingGrade grade,AttackSource source)
+         {
+@@ -551,8 +598,10 @@ TurnResult ResolveStep(int index,PainterState painter,TimingGrade grade,AttackSo
+             int bonus=passive==PainterPassive.Ember && reaction!=null && !reaction.IsPure ? 4 : 0;
+             if(bonus>0) passiveText=painter.Definition.PassiveName;
+             int skillDamage=firstStep && source==AttackSource.Skill ? passive==PainterPassive.Ember ? 12 : passive==PainterPassive.Afterglow ? 6 : 0 : 0;
+-            int raw=(firstStep ? source==AttackSource.Counter ? CounterDamage : BaseDamage : 0)+(reaction?.Damage ?? 0)+timing+target.ExposureBonus+bonus+skillDamage;
+-            int hit=intent.Guard && !(source==AttackSource.Skill && passive==PainterPassive.Prism) ? (int)Math.Ceiling(raw*(.35+.65*(reaction?.GuardPenetration ?? 0))) : raw;
++            int direct=firstStep ? source==AttackSource.Counter ? CounterDamage : BaseDamage : 0;
++            int raw=direct+(reaction?.Damage ?? 0)+timing+target.ExposureBonus+bonus+skillDamage;
++            int hit=intent.Guard && !target.Stopped && !(source==AttackSource.Skill && passive==PainterPassive.Prism) ? (int)Math.Ceiling(raw*(.35+.65*(reaction?.GuardPenetration ?? 0))) : raw;
++            if(ProtectorIndex(index)>=0 && !(source==AttackSource.Skill && passive==PainterPassive.Prism))hit=(int)Math.Ceiling(hit*(.65+.35*(reaction?.GuardPenetration ?? 0)));
+             if(target.IceArmor>0)
+             {
+                 if(reaction==null && grade!=TimingGrade.Perfect && source!=AttackSource.Counter) hit=Math.Max(1,hit-target.IceArmor);
+@@ -633,7 +682,8 @@ TurnResult ResolveStep(int index,PainterState painter,TimingGrade grade,AttackSo
+                     double dose=15+(passive==PainterPassive.Overflow ? 10 : 0);
+                     var chains=FillPaint(other,painter.Color,dose);
+                     int splashRaw=Math.Max(3,(int)Math.Ceiling((reaction?.Damage ?? 12)*.5))+(passive==PainterPassive.Overflow ? 5 : 0);
+-                    int damage=otherIntent.Guard ? (int)Math.Ceiling(splashRaw*.35) : splashRaw;
++                    int damage=otherIntent.Guard && !other.Stopped ? (int)Math.Ceiling(splashRaw*.35) : splashRaw;
++                    if(ProtectorIndex(i)>=0)damage=(int)Math.Ceiling(damage*.65);
+                     if(other.IceArmor>0)
+                     {
+                         if(chains.Count==0 && grade!=TimingGrade.Perfect && source!=AttackSource.Counter) damage=Math.Max(1,damage-other.IceArmor);
+@@ -708,7 +758,7 @@ public bool CompletePlayerAction()
+             if (Phase != BattlePhase.Resolving) return false;
+             if (PlayerHealth==0) Phase=BattlePhase.Lost;
+             else if (!enemies.Exists(e => e.Alive)) Phase = IsBossRound ? BattlePhase.Won : BattlePhase.RoundCleared;
+-            else if (ActionsRemaining > 0 || painters.Exists(p=>p.SkillReady))
++            else if (ActionsRemaining > 0 && painters.Exists(p=>p.Alive && (!acted.Contains(p.Definition.Id) || p.SkillReady)))
+             {
+                 Phase = BattlePhase.Choose;
+                 if (!Target.Alive) TargetIndex = enemies.FindIndex(e => e.Alive);
+@@ -729,6 +779,7 @@ public bool ApplyEnemyAction(TimingGrade defense = TimingGrade.Miss)
+                 Defender.Health=Math.Max(0,Defender.Health-(damage-absorbed));
+             }
+             counterPending = parried && !Intent.Ranged;
++            if(ActingEnemy.Alive && !ActingEnemy.Stopped && Intent.CleansesPaint)ActingEnemy.WashPaint(PaintWashAmount);
+             if(ActingEnemy.BurnTurns>0 && ActingEnemy.Burn>0)
+             { ActingEnemy.Health=Math.Max(0,ActingEnemy.Health-ActingEnemy.Burn); ActingEnemy.BurnTurns--; if(ActingEnemy.BurnTurns==0) ActingEnemy.Burn=0; }
+             if(!ActingEnemy.Alive) counterPending=false;
+@@ -753,7 +804,7 @@ public bool CompleteResolution()
+             {
+                 int next = enemies.FindIndex(enemyCursor + 1, e => e.Alive);
+                 if (next >= 0) { enemyCursor = next; PickDefender(); enemyActionApplied = false; return true; }
+-                Turn++; BattleTurn++; acted.Clear();
++                Turn++; BattleTurn++; acted.Clear();actionsSpent=0;
+                 foreach(var painter in painters) painter.Shield=0;
+                 foreach (var enemy in enemies) { enemy.Stopped = false; enemy.DamageReduction=0; }
+                 PrepareRegionalTraits();
+@@ -792,7 +843,7 @@ void ResetRound()
+             }
+             Turn = 0;
+             PrepareRegionalTraits();
+-            TargetIndex = 0; enemyCursor = 0; DefenderIndex=0; acted.Clear();
++            TargetIndex = 0; enemyCursor = 0; DefenderIndex=0; acted.Clear();actionsSpent=0;
+             foreach(var painter in painters) painter.Shield=0;
+             enemyActionApplied = false;
+             counterPending = false;
+@@ -809,13 +860,13 @@ void PrepareRegionalTraits()
+         public bool Wait()
+         {
+             if(Phase != BattlePhase.Choose || selected.Count != 1 || !CanAct(SelectedPainterIndex)) return false;
+-            acted.Add(SelectedPainter.Definition.Id); selected.Clear(); SelectedPainterIndex=-1; Phase=BattlePhase.Resolving; return true;
++            actionsSpent++;acted.Add(SelectedPainter.Definition.Id); selected.Clear(); SelectedPainterIndex=-1; Phase=BattlePhase.Resolving; return true;
+         }
+         void BeginEnemyPhase()
+         { Phase=BattlePhase.Enemy; enemyCursor=enemies.FindIndex(e=>e.Alive); PickDefender(); enemyActionApplied=false; }
+         public bool EndPlayerTurn()
+         {
+-            if(Phase!=BattlePhase.Choose || ActionsRemaining>0) return false;
++            if(Phase!=BattlePhase.Choose) return false;
+             selected.Clear(); SelectedPainterIndex=-1; BeginEnemyPhase(); return true;
+         }
+         void PickDefender()
+diff --git a/Assets/ProjectDW/Scripts/Combat/Expedition.cs b/Assets/ProjectDW/Scripts/Combat/Expedition.cs
+index aef7341..551ddec 100644
+--- a/Assets/ProjectDW/Scripts/Combat/Expedition.cs
++++ b/Assets/ProjectDW/Scripts/Combat/Expedition.cs
+@@ -21,14 +21,14 @@ public static EnemyIntent Intent(EnemySpecies species,int turn,int index)
+             int beat=turn%3;
+             switch(species)
+             {
+-                case EnemySpecies.MistSpitter:return new EnemyIntent("잉크 튀기기","원거리 안개 분사 · 막기",beat==2 ? 5 : 4,ranged:true);
++                case EnemySpecies.MistSpitter:return new EnemyIntent(beat==2 ? "물감 씻기" : "잉크 튀기기",beat==2 ? "물감25% 지우기" : "원거리 안개 분사 · 막기",beat==2 ? 5 : 4,ranged:true,cleansesPaint:beat==2);
+                 case EnemySpecies.RootStump:return beat==0 ? new EnemyIntent("뿌리 웅크리기","껍질 방어 · 관통/색 폭발",0,guard:true) : new EnemyIntent("뿌리 내리찍기","근거리 뿌리 타격 · 패링",8);
+                 case EnemySpecies.ThornHopper:return beat==1 ? new EnemyIntent("가시 세우기","가시 방어 · 관통/색 폭발",0,guard:true) : new EnemyIntent("가시 도약","근거리 도약 · 패링",beat==0 ? 7 : 5,charge:true);
+-                case EnemySpecies.SnowMote:return new EnemyIntent("서리 분사","원거리 서리 방울 · 막기",beat==2 ? 5 : 4,ranged:true);
++                case EnemySpecies.SnowMote:return new EnemyIntent(beat==2 ? "서리 씻기" : "서리 분사",beat==2 ? "물감25% 지우기" : "원거리 서리 방울 · 막기",beat==2 ? 5 : 4,ranged:true,cleansesPaint:beat==2);
+                 case EnemySpecies.FrostTurret:return beat==2 ? new EnemyIntent("빙정 재장전","얼음 포격 재장전 · 방어",0,guard:true) : new EnemyIntent("빙정 포격","원거리 빙정 포격 · 막기",6,ranged:true);
+                 case EnemySpecies.IceRam:return beat==1 ? new EnemyIntent("뿔 얼리기","뿔 방어 · 관통/색 폭발",0,guard:true) : new EnemyIntent("얼음뿔 돌진","근거리 돌진 · 패링",beat==0 ? 7 : 9,charge:true);
+                 case EnemySpecies.BellKeeper:return new EnemyIntent("경종 울리기","지원자의 원거리 종소리 · 막기",2,ranged:true);
+-                case EnemySpecies.AlleySlinger:return new EnemyIntent("기왓장 투척","원거리 투척 · 막기",5,ranged:true);
++                case EnemySpecies.AlleySlinger:return new EnemyIntent(beat==2 ? "물감 털기" : "기왓장 투척",beat==2 ? "물감25% 지우기" : "원거리 투척 · 막기",5,ranged:true,cleansesPaint:beat==2);
+                 case EnemySpecies.RoofRunner:return beat==2 ? new EnemyIntent("지붕 조각","원거리 지붕 파편 · 막기",4,ranged:true) : new EnemyIntent("골목 질주","근거리 질주 · 패링",beat==0 ? 7 : 5,charge:true);
+                 default:bool charge=(turn+index)%3==1;return new EnemyIntent(charge ? "잉크 뛰어들기" : "잉크 튀기기",charge ? "근거리 7 피해 · 패링 / 반격" : "원거리 4 피해 · 막기",charge ? 7 : 4,charge:charge,ranged:!charge);
+             }
+@@ -104,6 +104,14 @@ public double PaintPercent
+             internal set { var color=Paint; paintLayers.Clear(); if(color.HasValue && value>0) paintLayers.Add(new PaintLayer(color.Value,value)); }
+         }
+         internal void SetPaintLayers(IEnumerable<PaintLayer> layers) { paintLayers.Clear(); paintLayers.AddRange(layers); }
++        internal void WashPaint(double amount)
++        {
++            for(int i=0;i<paintLayers.Count && amount>0;)
++            {
++                var layer=paintLayers[i];double take=Math.Min(amount,layer.Percent);amount-=take;
++                if(take>=layer.Percent)paintLayers.RemoveAt(i);else {paintLayers[i]=new PaintLayer(layer.Color,layer.Percent-take);i++;}
++            }
++        }
+         internal void AddPaint(Pigment color,double percent)
+         {
+             if(percent<=0) return;
+diff --git a/Assets/ProjectDW/Scripts/Combat/PainterRoster.cs b/Assets/ProjectDW/Scripts/Combat/PainterRoster.cs
+index 8f4a6cd..60ff595 100644
+--- a/Assets/ProjectDW/Scripts/Combat/PainterRoster.cs
++++ b/Assets/ProjectDW/Scripts/Combat/PainterRoster.cs
+@@ -3,6 +3,7 @@
+ 
+ namespace ProjectDW.Combat
+ {
++    public enum PainterAttackMotion { Heavy, Cross, Rapid, Sweep, Thrust }
+     public enum PainterPassive { Ember, Overflow, Afterglow, Reservoir, Ward, Chorus, DeepBlue, Undertow, Ripple, Tender, Prism, Encore, Kindle, Cinder, Sprout, Canopy, Engrave, Alchemy }
+     public sealed class PainterDefinition
+     {
+@@ -14,6 +15,8 @@ public sealed class PainterDefinition
+         public string PassiveDescription { get; }
+         public string SkillName { get; }
+         public int SkillCost => 50;
++        public PainterAttackMotion AttackMotion { get; }
++        public int AttackHits { get; }
+         public PainterPassive Passive { get; }
+         public bool AreaSkill => Passive==PainterPassive.Overflow || Passive==PainterPassive.Undertow;
+         public string SkillDescription
+@@ -43,32 +46,32 @@ public string SkillDescription
+                 }
+             }
+         }
+-        internal PainterDefinition(int id,string name,Pigment color,string role,string passiveName,string description,string skill,PainterPassive passive)
+-        { Id=id; Name=name; Color=color; Role=role; PassiveName=passiveName; PassiveDescription=description; SkillName=skill; Passive=passive; }
++        internal PainterDefinition(int id,string name,Pigment color,string role,string passiveName,string description,string skill,PainterPassive passive,PainterAttackMotion motion,int hits)
++        { Id=id; Name=name; Color=color; Role=role; PassiveName=passiveName; PassiveDescription=description; SkillName=skill; Passive=passive; AttackMotion=motion; AttackHits=hits; }
+     }
+     public static class PainterRoster
+     {
+         public const int PartySize = 4;
+         public static readonly IReadOnlyList<PainterDefinition> All = Array.AsReadOnly(new[]
+         {
+-            new PainterDefinition(0,"루비",Pigment.Red,"혼색 강타","불씨","혼색 반응 피해 +4","홍련 붓끝",PainterPassive.Ember),
+-            new PainterDefinition(1,"단비",Pigment.Red,"광역 번짐","넘치는 열정","반응의 주변 피해 +5 · 번짐 농도 +10%","노을 대폭발",PainterPassive.Overflow),
+-            new PainterDefinition(2,"로제",Pigment.Red,"연쇄 충전","잔불 릴레이","반응 시 다른 생존 아군 충전 +8","장미 유성",PainterPassive.Afterglow),
+-            new PainterDefinition(3,"노아",Pigment.Yellow,"누적 충전","물감 저수지","이미 같은 색인 적에게 농도 +15%","황금 덧칠",PainterPassive.Reservoir),
+-            new PainterDefinition(4,"유나",Pigment.Yellow,"전체 보호","빛의 장막","반응 시 모든 생존 아군 보호막 +3","햇살 우산",PainterPassive.Ward),
+-            new PainterDefinition(5,"라온",Pigment.Yellow,"정밀 충전","빛의 박자","Perfect 시 모든 생존 아군 충전 +5","별빛 합주",PainterPassive.Chorus),
+-            new PainterDefinition(6,"미루",Pigment.Blue,"농도 장인","깊은 파랑","타이밍 성공 시 농도 +10%","심해 파동",PainterPassive.DeepBlue),
+-            new PainterDefinition(7,"해온",Pigment.Blue,"제어 번짐","밀물","반응 시 대상의 다음 피해 3 감소","밀물 소용돌이",PainterPassive.Undertow),
+-            new PainterDefinition(8,"이안",Pigment.Blue,"밑그림 장인","첫 물결","빈 적에게 파랑을 칠하면 농도 +15%","번개 세필",PainterPassive.Ripple),
+-            new PainterDefinition(9,"소이",Pigment.White,"전체 회복","따뜻한 여백","반응 시 모든 생존 아군 체력 +2","하얀 꽃비",PainterPassive.Tender),
+-            new PainterDefinition(10,"루나",Pigment.White,"혼색 충전","프리즘","혼색 시 자신의 충전 +15","달빛 스펙트럼",PainterPassive.Prism),
+-            new PainterDefinition(11,"모네",Pigment.White,"연속 스킬","앙코르","스킬 사용 후 자신의 충전 25 회수","캔버스 오로라",PainterPassive.Encore),
+-            new PainterDefinition(12,"호박",Pigment.Orange,"잔불 축적","오래 타는 물감","주황 반응의 잔불 피해 +2","타오르는 서명",PainterPassive.Kindle),
+-            new PainterDefinition(13,"타래",Pigment.Orange,"잔불 회수","재의 순환","잔불이 있는 적을 때리면 충전 +10","재빛 붓질",PainterPassive.Cinder),
+-            new PainterDefinition(14,"새봄",Pigment.Green,"흡수 회복","새싹","반응 시 자신 체력 +3","새싹의 포옹",PainterPassive.Sprout),
+-            new PainterDefinition(15,"수풀",Pigment.Green,"축적 방어","숲의 지붕","같은 색 누적 시 모든 생존 아군 보호막 +1","녹음의 장막",PainterPassive.Canopy),
+-            new PainterDefinition(16,"자운",Pigment.Purple,"약점 각인","깊은 균열","반응의 다음 타격 약점 +4","균열의 이름",PainterPassive.Engrave),
+-            new PainterDefinition(17,"비올",Pigment.Purple,"잔색 설계","마르지 않는 색","혼색 후 자신의 색 10%를 남김","보랏빛 밑칠",PainterPassive.Alchemy)
++            new PainterDefinition(0,"루비",Pigment.Red,"혼색 강타","불씨","혼색 반응 피해 +4","홍련 붓끝",PainterPassive.Ember,PainterAttackMotion.Heavy,1),
++            new PainterDefinition(1,"단비",Pigment.Red,"광역 번짐","넘치는 열정","반응의 주변 피해 +5 · 번짐 농도 +10%","노을 대폭발",PainterPassive.Overflow,PainterAttackMotion.Sweep,2),
++            new PainterDefinition(2,"로제",Pigment.Red,"연쇄 충전","잔불 릴레이","반응 시 다른 생존 아군 충전 +8","장미 유성",PainterPassive.Afterglow,PainterAttackMotion.Rapid,3),
++            new PainterDefinition(3,"노아",Pigment.Yellow,"누적 충전","물감 저수지","이미 같은 색인 적에게 농도 +15%","황금 덧칠",PainterPassive.Reservoir,PainterAttackMotion.Cross,2),
++            new PainterDefinition(4,"유나",Pigment.Yellow,"전체 보호","빛의 장막","반응 시 모든 생존 아군 보호막 +3","햇살 우산",PainterPassive.Ward,PainterAttackMotion.Thrust,1),
++            new PainterDefinition(5,"라온",Pigment.Yellow,"정밀 충전","빛의 박자","Perfect 시 모든 생존 아군 충전 +5","별빛 합주",PainterPassive.Chorus,PainterAttackMotion.Rapid,3),
++            new PainterDefinition(6,"미루",Pigment.Blue,"농도 장인","깊은 파랑","타이밍 성공 시 농도 +10%","심해 파동",PainterPassive.DeepBlue,PainterAttackMotion.Sweep,2),
++            new PainterDefinition(7,"해온",Pigment.Blue,"제어 번짐","밀물","반응 시 대상의 다음 피해 3 감소","밀물 소용돌이",PainterPassive.Undertow,PainterAttackMotion.Cross,2),
++            new PainterDefinition(8,"이안",Pigment.Blue,"밑그림 장인","첫 물결","빈 적에게 파랑을 칠하면 농도 +15%","번개 세필",PainterPassive.Ripple,PainterAttackMotion.Thrust,3),
++            new PainterDefinition(9,"소이",Pigment.White,"전체 회복","따뜻한 여백","반응 시 모든 생존 아군 체력 +2","하얀 꽃비",PainterPassive.Tender,PainterAttackMotion.Heavy,1),
++            new PainterDefinition(10,"루나",Pigment.White,"혼색 충전","프리즘","혼색 시 자신의 충전 +15","달빛 스펙트럼",PainterPassive.Prism,PainterAttackMotion.Cross,2),
++            new PainterDefinition(11,"모네",Pigment.White,"연속 스킬","앙코르","스킬 사용 후 자신의 충전 25 회수","캔버스 오로라",PainterPassive.Encore,PainterAttackMotion.Rapid,3),
++            new PainterDefinition(12,"호박",Pigment.Orange,"잔불 축적","오래 타는 물감","주황 반응의 잔불 피해 +2","타오르는 서명",PainterPassive.Kindle,PainterAttackMotion.Heavy,1),
++            new PainterDefinition(13,"타래",Pigment.Orange,"잔불 회수","재의 순환","잔불이 있는 적을 때리면 충전 +10","재빛 붓질",PainterPassive.Cinder,PainterAttackMotion.Cross,2),
++            new PainterDefinition(14,"새봄",Pigment.Green,"흡수 회복","새싹","반응 시 자신 체력 +3","새싹의 포옹",PainterPassive.Sprout,PainterAttackMotion.Thrust,2),
++            new PainterDefinition(15,"수풀",Pigment.Green,"축적 방어","숲의 지붕","같은 색 누적 시 모든 생존 아군 보호막 +1","녹음의 장막",PainterPassive.Canopy,PainterAttackMotion.Sweep,1),
++            new PainterDefinition(16,"자운",Pigment.Purple,"약점 각인","깊은 균열","반응의 다음 타격 약점 +4","균열의 이름",PainterPassive.Engrave,PainterAttackMotion.Thrust,1),
++            new PainterDefinition(17,"비올",Pigment.Purple,"잔색 설계","마르지 않는 색","혼색 후 자신의 색 10%를 남김","보랏빛 밑칠",PainterPassive.Alchemy,PainterAttackMotion.Rapid,3)
+         });
+         public static bool Valid(int id) => id>=0 && id<All.Count;
+         public static PainterDefinition Get(int id) => All[id];
+diff --git a/Assets/ProjectDW/Scripts/Presentation/BattleStage.Spatial.cs b/Assets/ProjectDW/Scripts/Presentation/BattleStage.Spatial.cs
+index 927ec7e..58ffe0e 100644
+--- a/Assets/ProjectDW/Scripts/Presentation/BattleStage.Spatial.cs
++++ b/Assets/ProjectDW/Scripts/Presentation/BattleStage.Spatial.cs
+@@ -19,12 +19,14 @@ sealed class FloorPaint
+             public Color Color;
+         }
+         readonly List<FloorPaint> floorPaint=new List<FloorPaint>(6);
++        readonly List<Transform> coverLinks=new List<Transform>(3);
++        MaterialPropertyBlock coverBlock;
+         int nextFloorPaint;
+         bool spatialCameraReady;
+         static readonly Vector3 SpatialFocus=new Vector3(.05f,.72f,.35f);
+ 
+         void ResetSpatialStage()
+-        {floorPaint.Clear();nextFloorPaint=0;spatialCameraReady=false;}
++        {floorPaint.Clear();coverLinks.Clear();nextFloorPaint=0;spatialCameraReady=false;}
+ 
+         // Compose the existing Cinemachine shot; the Brain remains the owner of the output camera.
+         public void UpdateSpatialCamera(CinemachineCamera rig,CombatModel model,bool immediate=false)
+@@ -47,6 +49,7 @@ public void UpdateSpatialCamera(CinemachineCamera rig,CombatModel model,bool imm
+ 
+         void BuildSpatialStage()
+         {
++            coverBlock=new MaterialPropertyBlock();
+             bool snow=map==MapId.Snowfield,village=map==MapId.Village;
+             Color ground=snow ? Palette.Hex("#B9CFDA") : village ? Palette.Hex("#877B87") : Palette.Ground;
+             var surface=world.Find(snow ? "Snowfield" : village ? "Village square" : "Forest clearing");
+@@ -88,6 +91,11 @@ void BuildSpatialStage()
+             var pool=Root("Floor paint pool",world,Vector3.zero);
+             var floorMaterial=new Material(Resources.Load<Shader>("GroundPaint")) {name="Wet ground pigment",hideFlags=HideFlags.DontSave};
+             floorMaterial.SetTexture("_MainTex",Resources.Load<Texture2D>("PaintImpactAtlas-wet-v2"));owned.Add(floorMaterial);
++            for(int i=0;i<3;i++)
++            {
++                var link=PaintStamp("Enemy cover link "+i,pool,Vector3.zero,Vector2.one,Palette.Paper,2);
++                link.GetComponent<MeshRenderer>().sharedMaterial=floorMaterial;link.gameObject.SetActive(false);coverLinks.Add(link);
++            }
+             for(int i=0;i<6;i++)
+             {
+                 var root=Root("Ground paint "+i,pool,Vector3.zero);
+@@ -145,12 +153,14 @@ void DrawFloorPaint(FloorPaint paint)
+             {
+                 int count=quiet ? 3 : paint.Power>=.7f ? 9 : paint.Power>=.4f ? 7 : 5;
+                 if(i>=count){paint.Beads[i].gameObject.SetActive(false);paint.Stains[i+1].gameObject.SetActive(false);continue;}
+-                float flight=.22f+paint.Power*.07f+i*.009f,t=Mathf.Clamp01(paint.Age/flight);
++                bool rear=!quiet && i%3==0;
++                float flight=.22f+paint.Power*.07f+i*.009f+(rear ? .12f : 0),t=Mathf.Clamp01(paint.Age/flight);
+                 float a=i*2.4f+paint.Seed*.31f;
+                 float radius=((quiet ? .35f : .65f)+paint.Power*1.3f)*(.55f+.45f*Mathf.Repeat(i*.618f+paint.Seed*.173f,1));
+-                var landing=new Vector3(Mathf.Cos(a)*radius,0,Mathf.Sin(a)*radius*.85f);
++                var landing=new Vector3(Mathf.Cos(a)*radius,0,Mathf.Sin(a)*radius*(quiet ? .85f : 1.35f));
++                if(rear)landing=new Vector3((i%2==0 ? -1 : 1)*radius*.72f,0,radius*(.95f+paint.Power*.35f));
+                 var bead=paint.Beads[i];bead.gameObject.SetActive(t<1);
+-                bead.localPosition=landing*(1-Mathf.Pow(1-t,3))+Vector3.up*((.3f+Mathf.Sin(t*Mathf.PI)*(.55f+paint.Power*.3f))*(1-t));
++                bead.localPosition=landing*(1-Mathf.Pow(1-t,3))+Vector3.up*((.3f+Mathf.Sin(t*Mathf.PI)*(.55f+paint.Power*.3f+(rear ? .45f+paint.Power*.45f : 0)))*(1-t));
+                 if(stageCamera)
+                 {
+                     var direction=stageCamera.transform.InverseTransformDirection(landing+Vector3.up*(.5f-1.6f*t));
+@@ -171,6 +181,17 @@ Vector3 SpatialHitDirection(int painter,Vector3 victim)
+         }
+         void TickSpatialStage(float delta)
+         {
++            for(int i=0;i<coverLinks.Count;i++)
++            {
++                int protector=encounter!=null && encounter.Phase==BattlePhase.Choose ? encounter.ProtectorIndex(i) : -1;
++                var link=coverLinks[i];link.gameObject.SetActive(protector>=0 && i<enemyRoots.Count);
++                if(!link.gameObject.activeSelf)continue;
++                var a=enemyRoots[i].localPosition;var b=enemyRoots[protector].localPosition;var d=b-a;
++                link.localPosition=(a+b)*.5f+Vector3.up*.021f;
++                link.localRotation=Quaternion.Euler(90,0,Mathf.Atan2(d.z,d.x)*Mathf.Rad2Deg);
++                link.localScale=new Vector3(Mathf.Max(.1f,d.magnitude-1.25f),.12f,1);
++                coverBlock.SetColor("_BaseColor",Palette.Alpha(Palette.Gold,.6f));link.GetComponent<MeshRenderer>().SetPropertyBlock(coverBlock);
++            }
+             foreach(var paint in floorPaint)if(paint.Root && paint.Root.gameObject.activeSelf)
+             {paint.Age+=delta;if(paint.Age>=(paint.Power<=.2f ? .8f : 1.9f)+paint.Power*.3f)paint.Root.gameObject.SetActive(false);else DrawFloorPaint(paint);}
+             foreach(var actor in heroes)GroundShadow(actor);
+diff --git a/Assets/ProjectDW/Scripts/Presentation/BattleStage.cs b/Assets/ProjectDW/Scripts/Presentation/BattleStage.cs
+index 34089c1..f40f967 100644
+--- a/Assets/ProjectDW/Scripts/Presentation/BattleStage.cs
++++ b/Assets/ProjectDW/Scripts/Presentation/BattleStage.cs
+@@ -79,6 +79,12 @@ public sealed partial class BattleStage : MonoBehaviour
+         readonly List<Transform> heroes = new List<Transform>();
+         readonly List<Vector3> homes = new List<Vector3>();
+         readonly List<Transform> brushes = new List<Transform>();
++        sealed class PainterRig
++        {
++            public Transform Body;
++            public readonly Transform[] Arms=new Transform[4],Hands=new Transform[2],Feet=new Transform[2];
++        }
++        readonly List<PainterRig> painterRigs=new List<PainterRig>();
+         sealed class PainterShade
+         {
+             public Renderer[] Renderers;
+@@ -233,7 +239,7 @@ void OnDisable()
+             feedback?.Dispose(); feedback=null;
+             if (world) Release(world.gameObject);
+             foreach (var obj in owned) if (obj) Release(obj);
+-            owned.Clear(); materials.Clear(); heroes.Clear(); homes.Clear(); brushes.Clear(); motes.Clear();
++            owned.Clear(); materials.Clear(); heroes.Clear(); homes.Clear(); brushes.Clear();painterRigs.Clear(); motes.Clear();
+             paintMaterials.Clear();paintMeshes.Clear();
+             allyEffects.Clear(); paintVisuals.Clear(); reactionAccents.Clear();
+             hiddenPaintGauges.Clear(); stackPreviews.Clear(); stackPreviewFill.Clear();
+@@ -1012,6 +1018,11 @@ public void ShowEnemyArmorBreak(int index)
+             if(index<0 || index>=enemyRoots.Count) return;
+             feedback?.Emit(ImpactShape.Shatter,enemyRoots[index].TransformPoint(PaintCenter)+Vector3.back*.55f,ParryColor,1.05f);
+         }
++        public void ShowPaintWash(int index)
++        {
++            if(index<0 || index>=enemyRoots.Count)return;
++            feedback?.Emit(ImpactShape.Coat,enemyRoots[index].TransformPoint(PaintCenter)+Vector3.back*.55f,Palette.Paper,.48f);
++        }
+         public void ShowBurnHit(int index,int damage)
+         {
+             if(damage<=0 || index<0 || index>=enemyRoots.Count) return;
+@@ -1032,13 +1043,14 @@ public void SetParty(IReadOnlyList<Pigment> colors,IReadOnlyList<int> ids=null)
+             foreach(var ring in painterDamageRings) { ring.State.Clear(); ring.Arc.gameObject.SetActive(false); }
+             foreach(var ring in painterHealthRings) if(ring) { ring.SetParent(world,false); ring.gameObject.SetActive(false); }
+             foreach(var hero in heroes) if(hero) Release(hero.gameObject);
+-            heroes.Clear(); homes.Clear(); brushes.Clear(); allyEffects.Clear();painterShades.Clear();
++            heroes.Clear(); homes.Clear(); brushes.Clear();painterRigs.Clear(); allyEffects.Clear();painterShades.Clear();
+             for(int i=0;i<colors.Count;i++)
+             {
+                 Pigment pigment=colors[i]; Color color=Palette.PigmentColor(pigment);
+                 var home=new Vector3(-5.7f+i*1.28f,0,i%2==0 ? .65f : -1.45f);
+                 var hero=Root("Painter "+pigment,world,home); homes.Add(home); heroes.Add(hero); Shadow(hero,.4f);
+                 var doll=Root("Paper doll",hero,Vector3.zero);
++                var rig=new PainterRig {Body=doll};painterRigs.Add(rig);
+                 Polygon("Cloak",doll,new Vector3(0,0,.01f),color,new Vector2(-.43f,.12f),new Vector2(.43f,.12f),
+                     new Vector2(.3f,1.05f),new Vector2(-.25f,1.14f));
+                 Polygon("Cloak fold",doll,new Vector3(0,0,-.01f),Color.Lerp(color,Palette.Ink,.25f),
+@@ -1053,7 +1065,13 @@ public void SetParty(IReadOnlyList<Pigment> colors,IReadOnlyList<int> ids=null)
+                 brushes.Add(brush);
+                 Polygon("Brush",brush,Vector3.zero,Palette.Moon,new Vector2(0,0),new Vector2(.07f,-.02f),new Vector2(.43f,.9f),new Vector2(.35f,.92f));
+                 Polygon("Brush tip",brush,new Vector3(0,0,-.01f),color,new Vector2(.32f,.86f),new Vector2(.46f,.82f),new Vector2(.48f,1.15f));
+-                for(int leg=0;leg<2;leg++) Ellipse("Boot",doll,new Vector3(-.18f+leg*.34f,.05f,-.05f),new Vector2(.14f,.1f),Palette.Ink,12);
++                for(int leg=0;leg<2;leg++) rig.Feet[leg]=Ellipse("Boot",doll,new Vector3(-.18f+leg*.34f,.05f,-.05f),new Vector2(.14f,.1f),Palette.Ink,12);
++                for(int arm=0;arm<2;arm++)
++                {
++                    for(int bone=0;bone<2;bone++)rig.Arms[arm*2+bone]=Polygon(arm==0 ? "Brush sleeve" : "Balance sleeve",doll,Vector3.zero,Color.Lerp(color,Palette.Ink,.12f),new Vector2(-.07f,0),new Vector2(.07f,0),new Vector2(.065f,1),new Vector2(-.065f,1));
++                    rig.Hands[arm]=Ellipse(arm==0 ? "Grip hand" : "Balance hand",doll,Vector3.zero,new Vector2(.085f,.075f),Palette.Skin,12);
++                }
++                PosePainterLimbs(i,HeldBrush,0,0);
+                 int variant=ids!=null && i<ids.Count ? ids[i]%3 : 0;
+                 if(ids!=null && i<ids.Count) hero.name=PainterRoster.Get(ids[i]).Name;
+                 if(variant==1)
+@@ -1074,6 +1092,62 @@ public void SetParty(IReadOnlyList<Pigment> colors,IReadOnlyList<int> ids=null)
+                 painterShades.Add(shade);
+             }
+         }
++        void PosePainterLimbs(int index,Vector3 grip,float twoHands,float stance)
++        {
++            if(index<0 || index>=painterRigs.Count)return;
++            var rig=painterRigs[index];var body=rig.Body;
++            for(int arm=0;arm<2;arm++)
++            {
++                var shoulder=new Vector3(arm==0 ? .23f : -.19f,.90f,-.075f);
++                var hand=arm==0 ? grip+new Vector3(.015f,0,-.035f) : Vector3.Lerp(new Vector3(-.34f,.66f+stance*.07f,-.12f),grip+new Vector3(-.13f,-.1f,-.02f),twoHands);
++                var elbow=(shoulder+hand)*.5f+new Vector3(arm==0 ? .08f : -.10f,-.075f,-.025f);
++                for(int bone=0;bone<2;bone++)
++                {
++                    var a=bone==0 ? shoulder : elbow;var b=bone==0 ? elbow : hand;var d=b-a;var sleeve=rig.Arms[arm*2+bone];
++                    sleeve.localPosition=a;sleeve.localRotation=Quaternion.Euler(0,0,-Mathf.Atan2(d.x,d.y)*Mathf.Rad2Deg);
++                    sleeve.localScale=new Vector3(1,new Vector2(d.x,d.y).magnitude,1);
++                }
++                rig.Hands[arm].localPosition=hand;
++            }
++            var inverse=Quaternion.Inverse(body.localRotation);
++            for(int leg=0;leg<2;leg++)
++            {
++                var plant=new Vector3(leg==0 ? -.18f-.07f*stance : .16f+.11f*stance,.05f,-.05f);
++                rig.Feet[leg].localPosition=inverse*(plant-body.localPosition);
++                rig.Feet[leg].localRotation=inverse;
++            }
++        }
++        static float AttackLean(PainterAttackMotion motion,int part)
++        {
++            if(motion==PainterAttackMotion.Cross)return part%2==0 ? -5 : 5;
++            if(motion==PainterAttackMotion.Rapid)return part==0 ? -2.5f : part==1 ? 2 : -7;
++            if(motion==PainterAttackMotion.Thrust)return part==1 ? 3 : -9;
++            return motion==PainterAttackMotion.Heavy ? -7 : -5;
++        }
++        static Vector3 AttackGrip(PainterAttackMotion motion,int part,bool windup)
++        {
++            switch(motion)
++            {
++                case PainterAttackMotion.Heavy:return windup ? new Vector3(.02f,1.10f,-.12f) : new Vector3(.44f,.63f,-.15f);
++                case PainterAttackMotion.Thrust:return windup ? new Vector3(.08f,.75f,-.12f) : new Vector3(.56f,part==1 ? .97f : .78f,-.17f);
++                case PainterAttackMotion.Cross:return windup ? new Vector3(.12f,.97f,-.12f) : new Vector3(.40f,part%2==0 ? .64f : 1.02f,-.15f);
++                case PainterAttackMotion.Sweep:return windup ? new Vector3(-.02f,.84f,-.12f) : new Vector3(.52f,part==0 ? .83f : .60f,-.16f);
++                default:return windup ? new Vector3(.16f,.80f,-.12f) : new Vector3(.46f,part==0 ? .73f : part==1 ? .96f : .60f,-.16f);
++            }
++        }
++        void PoseAttackBody(int index,PainterAttackMotion motion,int part,float ready,float strike)
++        {
++            if(index<0 || index>=painterRigs.Count)return;
++            var body=painterRigs[index].Body;float punch=skillSwing ? 1.12f : 1;
++            float lean=Mathf.Lerp(motion==PainterAttackMotion.Heavy ? 5 : 2,AttackLean(motion,part),strike)*ready*punch;
++            float yaw=motion==PainterAttackMotion.Sweep ? Mathf.Lerp(-10,part==0 ? 12 : -8,strike) : motion==PainterAttackMotion.Cross ? (part%2==0 ? -6 : 6)*strike : 0;
++            body.localRotation=Quaternion.Euler(0,yaw*ready,lean);
++            float transfer=(motion==PainterAttackMotion.Thrust ? .18f : motion==PainterAttackMotion.Heavy ? .08f : .10f)*strike*ready;
++            body.localPosition=new Vector3(transfer,-.025f*strike*ready,0);
++            var grip=Vector3.Lerp(HeldBrush,AttackGrip(motion,part,true),ready);
++            brushes[index].localPosition=Vector3.Lerp(grip,AttackGrip(motion,part,false),strike);
++            PosePainterLimbs(index,brushes[index].localPosition,motion==PainterAttackMotion.Heavy ? ready : 0,ready);
++        }
+         void ShadePainter(int index,bool inactive,float delta)
+         {
+             if(index>=painterShades.Count)return;
+@@ -1326,6 +1400,7 @@ void Update()
+                 for(int i=0;i<heroes.Count;i++)
+                 {
+                     bool playing=encounter!=null && !encounter.Finished && encounter.Phase!=BattlePhase.RoundCleared;
++                    if(i!=attacker)PosePainterLimbs(i,brushes[i].localPosition,0,0);
+                     feedback.SetReady(i,heroes[i],playing && encounter.Painters[i].SkillReady);
+                     feedback.SetSpent(i,heroes[i],playing && encounter.Painters[i].Alive && encounter.Phase!=BattlePhase.Enemy && encounter.HasActed(i) && (attacker!=i || feedback.IsSpent(i)));
+                     ShadePainter(i,playing && encounter.Painters[i].Alive && encounter.Phase!=BattlePhase.Enemy && encounter.HasActed(i) && !encounter.Painters[i].SkillReady && attacker!=i,Time.unscaledDeltaTime);
+@@ -1333,8 +1408,10 @@ void Update()
+                 feedback.Tick(Time.unscaledDeltaTime);
+             }
+         }
+-        public void BeginPlayerSwing(Pigment leadColor, EnemyIntent intent,int painterIndex=-1)
++        bool skillSwing;
++        public void BeginPlayerSwing(Pigment leadColor, EnemyIntent intent,int painterIndex=-1,bool skill=false)
+         {
++            skillSwing=skill;
+             attacker = painterIndex>=0 ? painterIndex : encounter?.DefenderIndex ?? 0;
+             if(attacker>=0 && attacker<brushes.Count)brushes[attacker].localPosition=HeldBrush;
+             if (cueSpark) cueSpark.sharedMaterial = Mat(Palette.Gold);
+@@ -1342,6 +1419,34 @@ public void BeginPlayerSwing(Pigment leadColor, EnemyIntent intent,int painterIn
+             PosePlayerSwing(0, false);
+         }
+ 
++        static Quaternion ComboWindup(PainterAttackMotion motion,int part)
++        {
++            switch(motion)
++            {
++                case PainterAttackMotion.Cross:return Quaternion.Euler(0,part==0 ? -28 : -40,part==0 ? 52 : -85);
++                case PainterAttackMotion.Rapid:return part==0 ? Quaternion.Euler(6,-18,18) : part==1 ? Quaternion.Euler(-10,-18,-16) : Quaternion.Euler(0,8,55);
++                case PainterAttackMotion.Sweep:return Quaternion.Euler(0,part==0 ? -52 : 30,part==0 ? 26 : 5);
++                case PainterAttackMotion.Thrust:return part==0 ? Quaternion.Euler(-5,10,35) : part==1 ? Quaternion.Euler(-18,-12,-22) : Quaternion.Euler(0,8,48);
++                default:return Quaternion.Euler(0,-8,86);
++            }
++        }
++        static Quaternion ComboContact(PainterAttackMotion motion,int part)
++        {
++            switch(motion)
++            {
++                case PainterAttackMotion.Cross:return Quaternion.Euler(0,part==0 ? -32 : 32,part==0 ? -72 : 48);
++                case PainterAttackMotion.Rapid:return part==0 ? Quaternion.Euler(-18,-12,-25) : part==1 ? Quaternion.Euler(10,18,22) : Quaternion.Euler(-8,0,-108);
++                case PainterAttackMotion.Sweep:return Quaternion.Euler(0,part==0 ? 52 : -22,part==0 ? -38 : -105);
++                case PainterAttackMotion.Thrust:return part==0 ? Quaternion.Euler(-28,-8,-12) : part==1 ? Quaternion.Euler(8,20,38) : Quaternion.Euler(-35,0,-62);
++                default:return Quaternion.Euler(0,-8,-92);
++            }
++        }
++        static Vector3 ComboReach(PainterAttackMotion motion,int part)
++        {
++            float reach=motion==PainterAttackMotion.Thrust || motion==PainterAttackMotion.Rapid ? .18f*part : .1f*part;
++            float side=motion==PainterAttackMotion.Cross ? .24f : motion==PainterAttackMotion.Sweep ? .18f : .06f;
++            return new Vector3(-1.55f+reach,0,-.60f+(part%2==0 ? -side : side));
++        }
+         public void PosePlayerSwing(double elapsed, bool awaitingInput)
+         {
+             if (!enemy || attacker < 0 || !heroes[attacker] || !brushes[attacker]) return;
+@@ -1350,47 +1455,87 @@ public void PosePlayerSwing(double elapsed, bool awaitingInput)
+             float approach = Mathf.SmoothStep(0, 1, Mathf.Clamp01((float)(elapsed / .56)));
+             float windup = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.30f, .68f, (float)elapsed));
+             float swing = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.68f, (float)CombatModel.TargetSeconds, (float)elapsed));
++            var motion=encounter!=null && attacker>=0 ? encounter.Painters[attacker].Definition.AttackMotion : PainterAttackMotion.Heavy;
+             hero.localPosition = Vector3.Lerp(homes[attacker], enemyHome + new Vector3(-1.55f, 0, -.60f), approach);
+             hero.localPosition += Vector3.forward*(Mathf.Sin(approach*Mathf.PI)*.50f);
+             hero.localPosition += Vector3.up * (Mathf.Sin(approach * Mathf.PI) * .16f);
+-            brush.localRotation = Quaternion.Euler(0, 0, 48 * windup - 93 * swing);
++            if(motion==PainterAttackMotion.Heavy)hero.localPosition+=Vector3.up*(.15f*windup*(1-swing));
++            if(motion==PainterAttackMotion.Cross || motion==PainterAttackMotion.Sweep)hero.localPosition+=Vector3.forward*(Mathf.Sin(swing*Mathf.PI)*.18f);
++            var coil=Quaternion.Slerp(Quaternion.identity,ComboWindup(motion,0),windup);
++            brush.localRotation=Quaternion.Slerp(coil,ComboContact(motion,0),swing);
++            PoseAttackBody(attacker,motion,0,windup,swing);
+             if (!impactCue) return;
+             impactCue.position = brush.TransformPoint(new Vector3(.45f, 1.10f, -.28f));
+             impactCue.gameObject.SetActive(awaitingInput && elapsed >= CombatModel.TargetSeconds - CombatModel.GoodWindow);
+         }
+ 
+-        public IEnumerator FinishPlayerSwing(TurnResult result,Action onContact=null)
++        public IEnumerator FinishPlayerSwing(TurnResult result,Action onContact=null,Func<int,int,bool> onStrikePart=null)
+         {
+             if (!world || !enemy) yield break;
+             if (impactCue) impactCue.gameObject.SetActive(false);
+             var brush = attacker >= 0 ? brushes[attacker] : null;
+             var brushTip = brush ? brush.TransformPoint(new Vector3(.45f, 1.1f, 0)) : world.TransformPoint(enemyHome + Vector3.left * 2);
+             ClearStroke();
+-            onContact?.Invoke();
+-            float floorPower=result.Source==AttackSource.Counter ? .16f : result.Source==AttackSource.Skill ? .70f : result.Strength==PaintStrength.Weak ? .28f : .42f;
+-            StampFloorPaint(enemyHome,Palette.PigmentColor(result.Actor),floorPower*(result.Critical ? 1.18f : 1));
+-            bool skill=result.Source==AttackSource.Skill;
+-            bool counter=result.Source==AttackSource.Counter;
+-            var shape=skill ? ImpactShape.Skill : counter ? ImpactShape.Counter : ImpactShape.Strike;
+-            float impact=(skill ? 1.22f : .85f)*(result.Critical ? 1.32f : 1);
+-            lastHitColors[result.TargetIndex]=Palette.PigmentColor(result.Actor);
+-            if(encounter!=null && !encounter.Enemies[result.TargetIndex].Alive) impact*=1.16f;
+-            if(result.Critical)feedback?.EmitCritical(shape,enemy.TransformPoint(PaintCenter)+Vector3.back*.55f,Palette.PigmentColor(result.Actor),impact);
+-            else feedback?.Emit(shape,enemy.TransformPoint(PaintCenter)+Vector3.back*.55f,Palette.PigmentColor(result.Actor),impact);
+-            feedback?.KickAs(EnemyArt(enemy),impact,1,result.Critical ? ImpactMotion.Critical : counter ? ImpactMotion.Counter : ImpactMotion.Hit);
+-            BeginEffectDefeat(enemy);
+-            // A short local contact hold gives a successful brush strike weight without freezing the game.
+-            float hold=result.Critical ? .065f : counter ? .04f : result.Grade==TimingGrade.Good ? .025f : 0;
+-            if(hold>0)yield return Animate(hold,t=>{});
+-            yield return Animate(result.Critical ? .19f : .16f, t =>
+-            {
+-                if (brush) brush.localRotation = Quaternion.Euler(0, 0, -45 - (result.Critical ? 36 : counter ? 28 : 19) * Mathf.SmoothStep(0, 1, t));
+-                if(!IsDefeatedBody(enemy))
++            int hits=onStrikePart!=null && result.Source!=AttackSource.Counter && result.ActorIndex>=0 ? encounter.Painters[result.ActorIndex].Definition.AttackHits : 1;
++            var motion=result.ActorIndex>=0 ? encounter.Painters[result.ActorIndex].Definition.AttackMotion : PainterAttackMotion.Heavy;
++            bool InvokeSingleContact(){onContact?.Invoke();return encounter==null || encounter.Enemies[result.TargetIndex].Alive;}
++            for(int part=0;part<hits;part++)
++            {
++                if(part>0)
+                 {
+-                    enemy.localPosition = enemyHome + SpatialHitDirection(attacker,enemyHome) * ((skill ? .38f : .26f)*(result.Critical ? 1.45f : 1) * Mathf.Sin(t * Mathf.PI));
+-                    if(counter)enemy.localPosition+=Vector3.up*(.12f*Mathf.Sin(t*Mathf.PI));
++                    var grip=brush ? brush.localRotation : Quaternion.identity;
++                    var start=attacker>=0 ? heroes[attacker].localPosition : Vector3.zero;
++                    var reach=enemyHome+ComboReach(motion,part);
++                    var body=painterRigs[attacker].Body;var bodyRotation=body.localRotation;var bodyPosition=body.localPosition;var hand=brush.localPosition;
++                    float beat=motion==PainterAttackMotion.Rapid && part==1 ? .085f : part==hits-1 ? .15f : .12f;
++                    yield return Animate(beat,t=>
++                    {
++                        float prepare=Mathf.SmoothStep(0,1,Mathf.Clamp01(t/.28f));
++                        float strike=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.28f,1,t));
++                        var coil=Quaternion.Slerp(grip,ComboWindup(motion,part),prepare);
++                        if(brush)brush.localRotation=Quaternion.Slerp(coil,ComboContact(motion,part),strike);
++                        if(attacker>=0)
++                        {
++                            heroes[attacker].localPosition=Vector3.Lerp(start,reach,Mathf.SmoothStep(0,1,t))+Vector3.up*(part==hits-1 ? .055f*Mathf.Sin(t*Mathf.PI) : 0);
++                            PoseAttackBody(attacker,motion,part,1,strike);
++                            var desiredRotation=body.localRotation;var desiredPosition=body.localPosition;var desiredHand=brush.localPosition;
++                            body.localRotation=Quaternion.Slerp(bodyRotation,desiredRotation,Mathf.SmoothStep(0,1,t));body.localPosition=Vector3.Lerp(bodyPosition,desiredPosition,Mathf.SmoothStep(0,1,t));
++                            brush.localPosition=Vector3.Lerp(hand,desiredHand,Mathf.SmoothStep(0,1,t));PosePainterLimbs(attacker,brush.localPosition,motion==PainterAttackMotion.Heavy ? 1 : 0,1);
++                        }
++                    });
+                 }
+-            });
++                bool alive=onStrikePart!=null ? onStrikePart(part,hits) : InvokeSingleContact();
++                float floorPower=result.Source==AttackSource.Counter ? .16f : result.Source==AttackSource.Skill ? .70f : result.Strength==PaintStrength.Weak ? .28f : .42f;
++                if(result.IncomingPercent>0)StampFloorPaint(enemyHome,Palette.PigmentColor(result.Actor),floorPower*(result.Critical ? 1.18f : 1)*(part==hits-1 || !alive ? 1 : .55f));
++                bool skill=result.Source==AttackSource.Skill;
++                bool counter=result.Source==AttackSource.Counter;
++                var shape=skill ? ImpactShape.Skill : counter ? ImpactShape.Counter : ImpactShape.Strike;
++                float impact=(skill ? 1.22f : .85f)*(result.Critical ? 1.32f : 1)*(hits==1 ? 1.15f : part==hits-1 || !alive ? 1 : .68f);
++                lastHitColors[result.TargetIndex]=Palette.PigmentColor(result.Actor);
++                if(encounter!=null && !encounter.Enemies[result.TargetIndex].Alive) impact*=1.16f;
++                if(result.Critical && (part==hits-1 || !alive))feedback?.EmitCritical(shape,enemy.TransformPoint(PaintCenter)+Vector3.back*.55f,Palette.PigmentColor(result.Actor),impact);
++                else feedback?.Emit(shape,enemy.TransformPoint(PaintCenter)+Vector3.back*.55f,Palette.PigmentColor(result.Actor),impact);
++                feedback?.KickAs(EnemyArt(enemy),impact,1,result.Critical ? ImpactMotion.Critical : counter ? ImpactMotion.Counter : ImpactMotion.Hit);
++                if(result.Stopped || result.BrokeGuard)feedback?.Emit(ImpactShape.Snare,enemy.TransformPoint(PaintCenter)+Vector3.back*.6f,Palette.PigmentColor(result.Actor),.65f);
++                BeginEffectDefeat(enemy);
++                // A short local contact hold gives a successful brush strike weight without freezing the game.
++                bool finishing=part==hits-1 || !alive;
++                float hold=result.Critical ? finishing ? (motion==PainterAttackMotion.Heavy ? .085f : motion==PainterAttackMotion.Thrust ? .045f : .065f) : .018f : counter ? .04f : result.Grade==TimingGrade.Good ? .025f : 0;
++                if(hold>0)yield return Animate(hold,t=>{});
++                var contactRotation=brush ? brush.localRotation : Quaternion.identity;
++                yield return Animate(part<hits-1 && alive ? .055f : result.Critical ? .19f : .16f, t =>
++                {
++                    if (brush) brush.localRotation = contactRotation*Quaternion.Euler(0,0,(motion==PainterAttackMotion.Cross && part%2==1 ? 14 : -12)*Mathf.SmoothStep(0,1,t));
++                    if(!IsDefeatedBody(enemy))
++                    {
++                        enemy.localPosition = enemyHome + SpatialHitDirection(attacker,enemyHome) * ((skill ? .38f : .26f)*(result.Critical ? 1.45f : 1) * Mathf.Sin(t * Mathf.PI));
++                        bool lift=motion==PainterAttackMotion.Cross && part>0 || motion==PainterAttackMotion.Rapid && finishing;
++                        float vertical=counter ? .12f : lift ? .16f : motion==PainterAttackMotion.Heavy ? -.03f : .02f;
++                        enemy.localPosition+=Vector3.up*(vertical*Mathf.Sin(t*Mathf.PI));
++                    }
++                });
++                if(!alive)break;
++            }
+             ClearStroke();
+             if (attacker >= 0 && heroes[attacker] && brush)
+             {
+@@ -1398,12 +1543,15 @@ public IEnumerator FinishPlayerSwing(TurnResult result,Action onContact=null)
+                 var start = hero.localPosition;
+                 var startRotation = brush.localRotation;
+                 var startGrip=brush.localPosition;
++                var body=painterRigs[attacker].Body;var bodyRotation=body.localRotation;var bodyPosition=body.localPosition;
+                 bool rest=encounter!=null && !encounter.Finished && encounter.Phase!=BattlePhase.Enemy && encounter.HasActed(attacker);
+                 yield return Animate(.29f, t =>
+                 {
+                     hero.localPosition = Vector3.Lerp(start, homes[attacker], Mathf.SmoothStep(0, 1, t));
+                     brush.localRotation = Quaternion.Slerp(startRotation,rest ? RestingBrushRotation : Quaternion.identity,t);
+                     brush.localPosition=Vector3.Lerp(startGrip,rest ? RestingBrush : HeldBrush,t);
++                    body.localRotation=Quaternion.Slerp(bodyRotation,Quaternion.identity,t);body.localPosition=Vector3.Lerp(bodyPosition,Vector3.zero,t);
++                    PosePainterLimbs(attacker,brush.localPosition,motion==PainterAttackMotion.Heavy ? 1-t : 0,1-t);
+                 });
+             }
+             if(!IsDefeatedBody(enemy))
+diff --git a/Assets/ProjectDW/Scripts/Presentation/CombatFeedback.cs b/Assets/ProjectDW/Scripts/Presentation/CombatFeedback.cs
+index 2d6b660..aa9d2ad 100644
+--- a/Assets/ProjectDW/Scripts/Presentation/CombatFeedback.cs
++++ b/Assets/ProjectDW/Scripts/Presentation/CombatFeedback.cs
+@@ -57,7 +57,7 @@ sealed class Canvas
+             public readonly List<Color> Colors=new List<Color>(2048);
+             public readonly List<Vector3> UVs=new List<Vector3>(2048);
+             public readonly List<int> Triangles=new List<int>(4096);
+-            public float Age,Life,Power;
++            public float Age,Life,Power,BurstLife,ResidualLife;
+             public Color Color;
+             public ImpactShape Shape;
+             public int Seed;
+@@ -147,6 +147,7 @@ public void Emit(ImpactShape shape,Vector3 position,Color color,float power=1)
+             foreach(var candidate in bursts) if(!candidate.Root.gameObject.activeSelf) {canvas=candidate;break;}
+             if(canvas==null) canvas=bursts[next++%bursts.Length];
+             canvas.Age=0; canvas.Life=shape==ImpactShape.Strike ? .34f : shape==ImpactShape.Spread ? .34f : shape==ImpactShape.Coat ? .46f : shape==ImpactShape.Skill ? .48f : shape==ImpactShape.Defeat ? .72f : .62f;
++            canvas.BurstLife=canvas.Life;canvas.ResidualLife=0;
+             canvas.Shape=shape; canvas.Color=color; canvas.Power=power;
+             canvas.Critical=false;canvas.Follow=null;canvas.HasMix=false;canvas.Pure=false;canvas.Density=canvas.Speed=1;lastEmitted=canvas;
+             canvas.Seed=++serial;
+@@ -161,6 +162,8 @@ public void EmitReaction(ImpactShape shape,Vector3 position,Color color,MixReact
+             Emit(shape,position,profile.Tint(color),power);
+             var canvas=lastEmitted;canvas.HasMix=true;canvas.Pure=profile.Pure;canvas.Critical=critical;
+             canvas.Density=profile.Density;canvas.Speed=profile.Speed;canvas.Life=profile.Life;
++            canvas.BurstLife=profile.Life;
++            if(Flowing(shape)){canvas.ResidualLife=.75f+.45f*profile.Density;canvas.Life+=canvas.ResidualLife;}
+             canvas.BaseShare=profile.BaseShare;canvas.Droplets=profile.Droplets;
+             canvas.BaseTint=profile.Tint(Palette.PigmentColor(reaction.BaseColor));
+             canvas.FinishTint=profile.Tint(Palette.PigmentColor(reaction.FinishColor));
+@@ -310,9 +313,36 @@ static void PoseFace(Recoil recoil,float pain)
+             }
+         }
+         static float Noise(int seed) => Mathf.Repeat(Mathf.Sin(seed*12.9898f+78.233f)*43758.55f,1);
++        static bool Flowing(ImpactShape shape)=>shape==ImpactShape.Wave || shape==ImpactShape.Flame || shape==ImpactShape.Scorch || shape==ImpactShape.Roots || shape==ImpactShape.Snare || shape==ImpactShape.Bloom || shape==ImpactShape.Drain || shape==ImpactShape.Pierce || shape==ImpactShape.Charge;
++        void DrawResidual(Canvas c)
++        {
++            float release=c.BurstLife+c.ResidualLife*.18f;
++            float fade=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(release,c.Life,c.Age));
++            int strands=c.Pure ? 5 : 3;
++            for(int i=0;i<strands;i++)
++            {
++                float start=.10f+i*.045f;if(c.Age<start)continue;
++                float age=Mathf.Clamp01((c.Age-start)/(c.Life-start));
++                float spread=(i-(strands-1)*.5f)*.13f;
++                var tint=c.Pure || i<Mathf.RoundToInt(strands*c.BaseShare) ? c.BaseTint : c.FinishTint;
++                for(int s=0;s<3;s++)
++                {
++                    float flow=Mathf.Max(0,age-s*.075f);Vector2 p;float angle;
++                    if(c.Shape==ImpactShape.Flame || c.Shape==ImpactShape.Scorch){p=new Vector2(spread+Mathf.Sin(flow*4+i)*.08f,.1f+flow*1.45f);angle=5+spread*25;}
++                    else if(c.Shape==ImpactShape.Wave || c.Shape==ImpactShape.Pierce){p=new Vector2(.2f+flow*1.45f,spread-flow*flow*.45f);angle=80+flow*18;}
++                    else if(c.Shape==ImpactShape.Drain || c.Shape==ImpactShape.Charge || c.Shape==ImpactShape.Bloom){float a=i*2.4f+flow*2;p=new Vector2(Mathf.Cos(a),Mathf.Sin(a))*(.65f-flow*.45f)+Vector2.up*(flow*.28f);angle=a*Mathf.Rad2Deg;}
++                    else {p=new Vector2(spread+Mathf.Sin(flow*3+i)*.08f,-.12f-flow*.7f);angle=spread*25;}
++                    float width=(.075f+.035f*c.Density)*(1-age*.65f),length=.30f+.28f*(1-age);
++                    var color=Palette.Alpha(tint,fade*(.68f-s*.15f)*Mathf.SmoothStep(0,1,Mathf.Clamp01((c.Age-start)/.12f)));
++                    c.Stamp(p*c.Power,new Vector2(width,length)*c.Power,angle,8+i%4,color);
++                }
++            }
++        }
+         void Draw(Canvas c)
+         {
+-            c.Clear();float t=Mathf.Clamp01(c.Age/c.Life),size=c.Power;
++            c.Clear();bool residual=c.HasMix && c.ResidualLife>0;
++            if(residual && c.Age>=c.BurstLife){DrawResidual(c);c.Upload();return;}
++            float t=Mathf.Clamp01(c.Age/(residual ? c.BurstLife : c.Life)),size=c.Power;
+             float pop=1-Mathf.Pow(1-Mathf.Clamp01(t*5*c.Speed),3),fade=Mathf.Pow(1-t,1.65f);
+             Color color=Palette.Alpha(c.Color,fade),light=Palette.Alpha(Color.Lerp(c.Color,Palette.Paper,.18f),fade*.8f);
+             int seed=c.Seed*97;float tilt=-22+Noise(seed)*44;
+@@ -454,6 +484,7 @@ void Draw(Canvas c)
+                     Stamp(d*(.2f+pop*.85f),new Vector2(.25f,.55f)*(1-t*.6f),a*Mathf.Rad2Deg-90,8+(seed+i)%4,Palette.Alpha(Color.Lerp(c.Color,Palette.Paper,.4f),fade*.9f));
+                 }
+             }
++            if(residual)DrawResidual(c);
+             c.Upload();
+         }
+         static void Restore(Recoil recoil)
+diff --git a/Assets/ProjectDW/Scripts/UI/BattleHud.cs b/Assets/ProjectDW/Scripts/UI/BattleHud.cs
+index baabd68..31cd053 100644
+--- a/Assets/ProjectDW/Scripts/UI/BattleHud.cs
++++ b/Assets/ProjectDW/Scripts/UI/BattleHud.cs
+@@ -50,6 +50,12 @@ public sealed class BattleHud : MonoBehaviour
+         readonly UnityEngine.UI.Button[] partyCards=new UnityEngine.UI.Button[4];
+         readonly UnityEngine.UI.Image[] chargeFills=new UnityEngine.UI.Image[4];
+         readonly TMP_Text[] chargeLabels=new TMP_Text[4];
++        readonly UnityEngine.UI.Image[] cardSelectionMarks=new UnityEngine.UI.Image[4];
++        readonly UnityEngine.UI.Outline[] cardOutlines=new UnityEngine.UI.Outline[4];
++        readonly bool[] cardSelected=new bool[4];
++        readonly float[] cardSelectionAges={1,1,1,1};
++        static readonly Color CardSelectionColor=Palette.Hex("#FF3BA7");
++        TMP_Text attackLabel;
+         readonly TMP_Text[] spreadLabels=new TMP_Text[3];
+         readonly TMP_Text[] statusLabels=new TMP_Text[3];
+         float spreadAge=2;
+@@ -58,7 +64,7 @@ public sealed class BattleHud : MonoBehaviour
+         TMP_Text impactLabel;
+         int impactTarget;
+         float impactAge = 2;
+-        UnityEngine.UI.Button attack, wait, endTurn, continueButton, timingSurface;
++        UnityEngine.UI.Button attack, endTurn, continueButton, timingSurface;
+         readonly UnityEngine.UI.Button[] painterTargets = new UnityEngine.UI.Button[4];
+         readonly UnityEngine.UI.Button[] enemyCards = new UnityEngine.UI.Button[3];
+         readonly UnityEngine.UI.Image[] enemyFills = new UnityEngine.UI.Image[3];
+@@ -158,23 +164,23 @@ void Build()
+                 passive.rectTransform.sizeDelta=new Vector2(84,26);passive.outlineColor=Palette.Ink;passive.outlineWidth=.2f;
+                 passive.raycastTarget=false;passive.gameObject.SetActive(false);passiveLabels[i]=passive;
+             }
+-            attack=Button("Attack",root,new Vector2(.56f,.045f),new Vector2(.66f,.12f),"공격",Palette.Paper,controller.Proceed,out _);
+-            endTurn=Button("End player turn",root,new Vector2(.56f,.045f),new Vector2(.755f,.12f),"턴 종료 · Enter",Palette.Paper,controller.EndPlayerTurn,out var endTurnLabel); endTurnLabel.fontSize=20;
+-            wait=Button("Wait",root,new Vector2(.67f,.045f),new Vector2(.755f,.12f),"대기",Palette.Paper,controller.Wait,out var waitLabel); waitLabel.fontSize=20;
+-            skill=Button("Charged skill",root,new Vector2(.765f,.045f),new Vector2(.965f,.12f),"",Palette.SkillResource,controller.UseSkill,out skillLabel);
+-            skillLabel.fontSize=20;
++            attack=Button("Attack",root,new Vector2(.56f,.06f),new Vector2(.75f,.13f),"공격",Palette.Paper,controller.Proceed,out attackLabel);
++            endTurn=Button("End player turn",root,new Vector2(.855f,.015f),new Vector2(.965f,.05f),"턴 마침",Palette.Paper,controller.EndPlayerTurn,out var endTurnLabel);endTurnLabel.fontSize=18;
++            skill=Button("Charged skill",root,new Vector2(.765f,.06f),new Vector2(.965f,.13f),"",Palette.SkillResource,controller.UseSkill,out skillLabel);skillLabel.fontSize=20;
+             for(int i=0;i<4;i++)
+             {
+-                int slot=i; float x=.035f+i*.127f;
+-                partyCards[i]=Button("Party charge "+i,root,new Vector2(x,.035f),new Vector2(x+.118f,.125f),"",Palette.Paper,()=>controller.ChoosePainter(slot),out chargeLabels[i]);
+-                chargeLabels[i].fontSize=18;
+-                chargeLabels[i].rectTransform.anchorMin=new Vector2(.04f,.22f);
+-                var rail=Panel("Skill charge rail",partyCards[i].transform,new Vector2(.06f,.08f),new Vector2(.94f,.17f),Palette.HealthEmpty);
++                int slot=i;float x=.035f+i%2*.255f,y=i<2 ? .16f : .02f;
++                partyCards[i]=Button("Party charge "+i,root,new Vector2(x,y),new Vector2(x+.245f,y+.12f),"",Palette.Paper,()=>controller.ChoosePainter(slot),out chargeLabels[i]);
++                cardOutlines[i]=partyCards[i].gameObject.AddComponent<UnityEngine.UI.Outline>();
++                cardSelectionMarks[i]=Panel("Selected painter stroke "+i,partyCards[i].transform,new Vector2(.012f,.18f),new Vector2(.028f,.86f),CardSelectionColor);
++                cardSelectionMarks[i].gameObject.SetActive(false);
++                chargeLabels[i].fontSize=22;chargeLabels[i].color=Palette.Ink;
++                chargeLabels[i].rectTransform.anchorMin=new Vector2(.04f,.16f);chargeLabels[i].rectTransform.anchorMax=new Vector2(.96f,.98f);
++                var rail=Panel("Skill charge rail",partyCards[i].transform,new Vector2(.06f,.07f),new Vector2(.94f,.11f),Palette.HealthEmpty);
+                 chargeFills[i]=Panel("Skill charge fill",rail.transform,Vector2.zero,new Vector2(0,1),Palette.SkillResource);
+             }
+-            var talent=Panel("Painter talent",root,new Vector2(.035f,.145f),new Vector2(.54f,.26f),Palette.Alpha(Palette.Paper,.94f));
+-            talentLabel=Label("Passive and charge",talent.transform,new Vector2(.025f,.50f),new Vector2(.975f,.96f),"",19,Palette.Wine);
+-            previewLabel=Label("Paint forecast",talent.transform,new Vector2(.025f,.04f),new Vector2(.975f,.52f),"",17,Palette.Ink);
++            talentLabel=Label("Selected painter",root,new Vector2(.56f,.225f),new Vector2(.965f,.275f),"",22,Palette.Paper);
++            previewLabel=Label("Paint forecast",root,new Vector2(.56f,.15f),new Vector2(.965f,.225f),"",20,Palette.Paper);
+             for(int i=0;i<3;i++)
+             {
+                 int index=i;
+@@ -229,7 +235,7 @@ void Refresh()
+             bool choosing=model.Phase==BattlePhase.Choose;
+             bool end=model.Finished || model.Phase==BattlePhase.RoundCleared;
+             RefreshTurnDisplay(model);
+-            actionFocus.transform.parent.gameObject.SetActive(!choosing && model.Phase!=BattlePhase.Setup && !end);
++            actionFocus.transform.parent.gameObject.SetActive(model.Phase!=BattlePhase.Setup && !end);
+             for(int i=0;i<painterHealthLabels.Length;i++)
+             {
+                 bool visible=i<model.Painters.Count && model.Phase!=BattlePhase.Setup;
+@@ -251,28 +257,32 @@ void Refresh()
+                 }
+             }
+             for(int i=0;i<painterTargets.Length;i++) painterTargets[i].gameObject.SetActive(choosing && i<model.Painters.Count && model.CanSelectPainter(i));
+-            attack.gameObject.SetActive(choosing && model.ActionsRemaining>0); wait.gameObject.SetActive(choosing && model.ActionsRemaining>0);
+-            endTurn.gameObject.SetActive(choosing && model.ActionsRemaining==0); endTurn.interactable=!controller.Paused;
+-            attack.interactable=wait.interactable=!controller.Paused && model.CanAct(model.SelectedPainterIndex);
++            attack.gameObject.SetActive(choosing);skill.gameObject.SetActive(choosing);
++            endTurn.gameObject.SetActive(choosing);endTurn.interactable=!controller.Paused;
++            attack.interactable=!controller.Paused && model.CanAct(model.SelectedPainterIndex);
++            attackLabel.text="공격";
+             var focused=model.SelectedPainter;
+-            talentLabel.transform.parent.gameObject.SetActive(choosing);
+-            talentLabel.text=focused==null ? "화가 선택 · 1–4 / 방향키" : $"{focused.Name} · {focused.Definition.PassiveName} · {focused.Definition.PassiveDescription}";
+-            previewLabel.text=model.ActionPreview(!model.CanAct(model.SelectedPainterIndex) && model.CanUseSkill(model.SelectedPainterIndex));
+-            skill.gameObject.SetActive(choosing);
++            talentLabel.gameObject.SetActive(choosing);previewLabel.gameObject.SetActive(choosing);
++            talentLabel.text=focused==null ? "화가 선택" : focused.Name;
++            previewLabel.text=focused==null ? "" : model.ActionPreview(!model.CanAct(model.SelectedPainterIndex) && model.CanUseSkill(model.SelectedPainterIndex));
+             skill.interactable=!controller.Paused && model.CanUseSkill(model.SelectedPainterIndex);
+-            skillLabel.text=focused?.SkillReady==true ? focused.Definition.SkillName+$" · 비용 {focused.Definition.SkillCost} · F" : $"스킬 {focused?.Charge ?? 0} / {focused?.Definition.SkillCost ?? 50}";
++            skillLabel.text=focused?.SkillReady==true ? $"스킬 · {focused.Definition.SkillCost}" : $"스킬 {focused?.Charge ?? 0}/50";
++            var forecastModel=model;
+             for(int i=0;i<partyCards.Length;i++)
+             {
+                 bool visible=i<model.Painters.Count && !end; partyCards[i].gameObject.SetActive(visible);
+                 if(!visible) continue;
+                 var painter=model.Painters[i]; bool ready=painter.SkillReady;
+-                chargeLabels[i].text=$"{i+1} {painter.Name} · {(painter.Alive ? painter.Charge+"%" : "쓰러짐")}\n{(!painter.Alive ? "휴식" : model.HasActed(i) ? ready ? "공격 완료 · 스킬" : "행동 완료" : ready ? "공격 가능 · 스킬" : "행동 가능")}";
++                bool canAttack=forecastModel!=null && forecastModel.CanAct(i),canSkill=forecastModel!=null && forecastModel.CanUseSkill(i);
++                string forecast=choosing && forecastModel!=null ? forecastModel.ChoicePreview(i,!canAttack && canSkill,model.TargetIndex) : "";
++                chargeLabels[i].text=$"{painter.Name} · {(painter.Alive ? painter.Charge+"%" : "쓰러짐")}\n"+(forecast.Length>0 ? forecast : !painter.Alive ? "휴식" : model.HasActed(i) ? "공격 완료" : "행동 가능");
+                 partyCards[i].image.color=painter.Alive ? Palette.PigmentColor(painter.Color) : Palette.Muted;
+-                partyCards[i].interactable=!controller.Paused && model.CanSelectPainter(i);
+-                var outline=partyCards[i].GetComponent<UnityEngine.UI.Outline>();
+-                if(!outline) outline=partyCards[i].gameObject.AddComponent<UnityEngine.UI.Outline>();
+-                outline.effectDistance=new Vector2(2,-2); outline.effectColor=ready ? Palette.SkillResource : Palette.Wine;
+-                outline.enabled=ready || model.SelectedPainterIndex==i;
++                partyCards[i].interactable=!controller.Paused && forecastModel!=null && forecastModel.CanSelectPainter(i);
++                bool selected=painter.Alive && (model.SelectedPainterIndex==i || controller.ActivePainterIndex==i);
++                if(selected!=cardSelected[i]){cardSelected[i]=selected;cardSelectionAges[i]=0;}
++                var outline=cardOutlines[i];outline.effectDistance=selected ? new Vector2(4,-4) : new Vector2(2,-2);
++                outline.effectColor=selected ? CardSelectionColor : Palette.SkillResource;outline.enabled=selected || ready;
++                cardSelectionMarks[i].gameObject.SetActive(selected);
+                 chargeFills[i].color=Palette.SkillResource;
+                 chargeFills[i].rectTransform.anchorMax=new Vector2(painter.Charge/100f,1);
+             }
+@@ -288,11 +298,13 @@ void Refresh()
+                     var state=model.Enemies[i];
+                     var marks=new List<string>();
+                     if(state.Burn>0 && state.BurnTurns>0) marks.Add($"<color=#EDB08A>잔불 {state.Burn}</color>");
+-                    if(state.DamageReduction>0 || state.Stopped) marks.Add($"<color=#C2D6AB>약화 {state.DamageReduction}</color>");
++                    if(state.Stopped)marks.Add("<color=#C2D6AB>저지</color>");else if(state.DamageReduction>0)marks.Add($"<color=#C2D6AB>약화 {state.DamageReduction}</color>");
++                    if(model.ProtectorIndex(i)>=0)marks.Add("<color=#ECC365>엄호</color>");
+                     if(state.ExposureBonus>0) marks.Add($"<color=#D6BFE3>약점 {state.ExposureBonus}</color>");
+-                    if(model.IntentFor(i).Guard) marks.Add("<color=#B9E3EE>방어</color>");
+-                    string regional=state.CounterReady && !state.Stopped ? "<color=#ECC365>가시 반격 준비\n100% 폭발로 해제</color>" : state.IceArmor>0 ? $"<color=#B9E3EE>얼음 갑옷 {state.IceArmor}\n정확 타격 · 폭발</color>" : state.Trait==EnemyTrait.BellKeeper && !state.Stopped ? "<color=#ECC365>경종 지원 +2\n지원자 우선 처치</color>" : "";
+-                    statusLabels[i].text=regional+(regional.Length>0 && marks.Count>0 ? "\n" : "")+string.Join(" · ",marks);
++                    var plan=model.IntentFor(i);
++                    string next=state.Stopped ? "행동 봉쇄" : plan.Guard ? state.ExposureBonus>=5 ? "호위 해제" : "호위" : $"{(plan.CleansesPaint ? "지우기25 · " : "")}{(plan.Charge ? "돌진" : plan.Ranged ? "원거리" : "근접")} {Mathf.Max(0,plan.Damage-state.DamageReduction)} · {(plan.Ranged ? "막기" : "패링")}";
++                    string regional=state.CounterReady && !state.Stopped ? "<color=#ECC365>가시 반격 준비</color>" : state.IceArmor>0 ? $"<color=#B9E3EE>얼음 갑옷 {state.IceArmor}</color>" : state.Trait==EnemyTrait.BellKeeper && !state.Stopped ? "<color=#ECC365>경종 지원 +2</color>" : "";
++                    statusLabels[i].text=next+(regional.Length>0 ? "\n"+regional : "")+(marks.Count>0 ? "\n"+string.Join(" · ",marks) : "");
+                 }
+                 bool stackVisible=visible && model.Enemies[i].Alive && !controller.Stage.IsStackHidden(i);
+                 if(i<model.Enemies.Count && !ReferenceEquals(paintOwners[i],model.Enemies[i]))
+@@ -332,7 +344,7 @@ void Refresh()
+                 enemyNumbers[i].outlineColor=model.IsBossRound ? Palette.Ink : Palette.Paper;
+                 enemyNumbers[i].outlineWidth=.12f;
+             }
+-            actionFocus.text=controller.CurrentActionText+(choosing ? " · 적 클릭 / Q·E: 적 변경" : "");
++            actionFocus.text=choosing ? $"행동 {new string('●',model.ActionsRemaining)}{new string('○',CombatModel.TurnActionLimit-model.ActionsRemaining)}  {model.ActionsRemaining}/{CombatModel.TurnActionLimit} · {model.Target.Name}" : controller.CurrentActionText;
+             targetMarker.gameObject.SetActive(!end && model.Phase!=BattlePhase.Setup);
+             targetArrow.color=model.Phase==BattlePhase.Enemy ? Palette.Wine : Palette.Gold;
+             for(int i=0;i<enemyTargets.Length;i++) enemyTargets[i].gameObject.SetActive(choosing && i<model.Enemies.Count && model.Enemies[i].Alive && !controller.Paused);
+@@ -429,7 +441,7 @@ void DrawEnemyDamageTrail(int index)
+             image.rectTransform.anchorMin=new Vector2((float)trail.CurrentFraction,0);
+             image.rectTransform.anchorMax=new Vector2((float)trail.TrailingFraction,1);
+         }
+-        public void ShowImpact(TurnResult result,bool includeRecipients=true)
++        public void ShowImpact(TurnResult result,bool includeRecipients=true,bool showCritical=true)
+         {
+             StartPaintImpact(result.TargetIndex);
+             string effect="";
+@@ -451,12 +463,14 @@ public void ShowImpact(TurnResult result,bool includeRecipients=true)
+             if(result.Reaction!=null && !result.Reaction.IsPure)
+                 effect+=(effect.Length>0 ? "\n" : "")+$"{Expeditions.ColorName(result.Reaction.BaseColor)}·{Expeditions.ColorName(result.Reaction.FinishColor)} 잔향";
+             if(result.Source==AttackSource.Skill && result.Reaction==null) effect="스킬 효과 · "+controller.Model.Painters[result.ActorIndex].Definition.SkillName;
++            else if(result.Reaction==null && result.Source!=AttackSource.Counter)
++                effect=result.BrokeGuard ? "호위 해제!" : result.Stopped ? "저지!" : result.DamageReduced>0 ? $"약화 {result.DamageReduced}" : effect;
+             if(includeRecipients && result.Splashes!=null && result.Splashes.Count>0)
+             {
+                 effect+=(effect.Length>0 ? "\n" : "")+"전체 번짐!";
+                 foreach(var splash in result.Splashes) ShowSplashImpact(splash);
+             }
+-            ShowHit(result.TargetIndex,effect,result.Outgoing,result.Critical && result.Reaction==null && result.Source!=AttackSource.Skill);
++            ShowHit(result.TargetIndex,effect,result.Outgoing,showCritical && result.Critical && result.Reaction==null && result.Source!=AttackSource.Skill);
+         }
+         public void ShowPassive(int painter)
+         {
+@@ -472,6 +486,9 @@ public void ShowAllyImpact(AllyImpact ally,Color color,bool includeCharge=true)
+         }
+         public void ShowShieldAbsorption(int painter,int amount)
+         { if(amount>0) ShowAllyEffect(painter,$"보호막 {amount} 흡수",Palette.Shield); }
++        public void ShowTacticalOutcome(int target,string text)
++        { impactTarget=target;impactAge=0;impactLabel.text=text;impactLabel.gameObject.SetActive(true); }
++        public void ShowPaintWash(int target,double amount)=>ShowTacticalOutcome(target,$"색 -{amount:0}%");
+         public void ShowBurnHit(int target,int damage) {if(damage>0) ShowHit(target,"잔불",damage);}
+         void UpdateShield(int index,PainterState painter)
+         {
+@@ -526,10 +543,29 @@ void ShowHit(int target,string effect,int damage,bool critical=false)
+             impactLabel.text=(string.IsNullOrEmpty(effect) ? "" : effect+"\n")+(critical ? $"<b><size=112%><color=#F4D997>Perfect! {damage} 피해</color></size></b>" : $"{damage} 피해");
+             impactLabel.gameObject.SetActive(true);
+         }
++        void AdvanceCardSelection()
++        {
++            if(controller.Paused)return;
++            for(int i=0;i<partyCards.Length;i++)
++            {
++                if(!partyCards[i] || !partyCards[i].gameObject.activeSelf)continue;
++                cardSelectionAges[i]+=Time.unscaledDeltaTime;float age=cardSelectionAges[i];
++                float pop=age<.22f ? Mathf.Sin(age/.22f*Mathf.PI)*.018f : 0;
++                float target=cardSelected[i] ? 1.012f+pop : 1;
++                partyCards[i].transform.localScale=Vector3.Lerp(partyCards[i].transform.localScale,Vector3.one*target,1-Mathf.Exp(-Time.unscaledDeltaTime*22));
++                if(cardSelected[i])
++                {
++                    float alpha=.88f+.12f*Mathf.Sin(age*2.5f);
++                    cardOutlines[i].effectColor=Palette.Alpha(CardSelectionColor,alpha);
++                    cardSelectionMarks[i].color=Palette.Alpha(CardSelectionColor,alpha);
++                }
++            }
++        }
+         void LateUpdate()
+         {
+             if(!controller || !canvas) return;
+             AdvanceTurnIntro();
++            AdvanceCardSelection();
+             if(!controller.Paused) for(int i=0;i<shieldTrails.Length;i++) if(shieldTrails[i].Advance(Time.unscaledDeltaTime))
+             {
+                 DrawShield(i);

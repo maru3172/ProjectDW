@@ -1,0 +1,1 @@
+PASS: three independent live maps, 9 rounds, 3 bosses, 72 attacks, 6 ranged blocks, 9 melee counters, minimal HUD, pause/retry/map return.

@@ -1,0 +1,33 @@
+{
+  "success": false,
+  "command": "recompile",
+  "data": {
+    "status": "completed",
+    "compiling": false,
+    "failed": true,
+    "compilationFailed": true,
+    "errors": [
+      {
+        "type": "compile-error",
+        "raw": "Assets\\ProjectDW\\Scripts\\Combat\\CombatModel.cs(517,25): error CS0136: A local or parameter named 'target' cannot be declared in this scope because that name is used in an enclosing local scope to define a local or parameter",
+        "file": "Assets\\ProjectDW\\Scripts\\Combat\\CombatModel.cs",
+        "line": 517,
+        "column": 25,
+        "code": "CS0136",
+        "message": "A local or parameter named 'target' cannot be declared in this scope because that name is used in an enclosing local scope to define a local or parameter"
+      }
+    ],
+    "warnings": [],
+    "summary": {
+      "errors": 1,
+      "warnings": 0
+    }
+  },
+  "errors": [
+    {
+      "code": "CS0136",
+      "message": "A local or parameter named 'target' cannot be declared in this scope because that name is used in an enclosing local scope to define a local or parameter"
+    }
+  ],
+  "warnings": []
+}

@@ -1,0 +1,179 @@
+{
+  "contacts": 70,
+  "actions": 36,
+  "adjacentPairs": 34,
+  "minDegrees": 63.07446419154604,
+  "maxDegrees": 130.9927984680459,
+  "values": [
+    {
+      "characterAction": "1/False",
+      "pair": "1-2",
+      "degrees": 96.48629830280056
+    },
+    {
+      "characterAction": "1/True",
+      "pair": "1-2",
+      "degrees": 96.48629830280056
+    },
+    {
+      "characterAction": "2/False",
+      "pair": "1-2",
+      "degrees": 63.07446419154604
+    },
+    {
+      "characterAction": "2/False",
+      "pair": "2-3",
+      "degrees": 130.9927984680459
+    },
+    {
+      "characterAction": "2/True",
+      "pair": "1-2",
+      "degrees": 63.07446419154604
+    },
+    {
+      "characterAction": "2/True",
+      "pair": "2-3",
+      "degrees": 130.9927984680459
+    },
+    {
+      "characterAction": "3/False",
+      "pair": "1-2",
+      "degrees": 129.82218990041204
+    },
+    {
+      "characterAction": "3/True",
+      "pair": "1-2",
+      "degrees": 129.82218990041204
+    },
+    {
+      "characterAction": "5/False",
+      "pair": "1-2",
+      "degrees": 63.07446419154604
+    },
+    {
+      "characterAction": "5/False",
+      "pair": "2-3",
+      "degrees": 130.9927984680459
+    },
+    {
+      "characterAction": "5/True",
+      "pair": "1-2",
+      "degrees": 63.07446419154604
+    },
+    {
+      "characterAction": "5/True",
+      "pair": "2-3",
+      "degrees": 130.9927984680459
+    },
+    {
+      "characterAction": "6/False",
+      "pair": "1-2",
+      "degrees": 96.48629830280056
+    },
+    {
+      "characterAction": "6/True",
+      "pair": "1-2",
+      "degrees": 96.48629830280056
+    },
+    {
+      "characterAction": "7/False",
+      "pair": "1-2",
+      "degrees": 129.82218990041204
+    },
+    {
+      "characterAction": "7/True",
+      "pair": "1-2",
+      "degrees": 129.82218990041204
+    },
+    {
+      "characterAction": "8/False",
+      "pair": "1-2",
+      "degrees": 70.11172123490698
+    },
+    {
+      "characterAction": "8/False",
+      "pair": "2-3",
+      "degrees": 112.17563150539061
+    },
+    {
+      "characterAction": "8/True",
+      "pair": "1-2",
+      "degrees": 70.11172123490698
+    },
+    {
+      "characterAction": "8/True",
+      "pair": "2-3",
+      "degrees": 112.17563150539061
+    },
+    {
+      "characterAction": "10/False",
+      "pair": "1-2",
+      "degrees": 129.82218990041204
+    },
+    {
+      "characterAction": "10/True",
+      "pair": "1-2",
+      "degrees": 129.82218990041204
+    },
+    {
+      "characterAction": "11/False",
+      "pair": "1-2",
+      "degrees": 63.07446419154604
+    },
+    {
+      "characterAction": "11/False",
+      "pair": "2-3",
+      "degrees": 130.9927984680459
+    },
+    {
+      "characterAction": "11/True",
+      "pair": "1-2",
+      "degrees": 63.07446419154604
+    },
+    {
+      "characterAction": "11/True",
+      "pair": "2-3",
+      "degrees": 130.9927984680459
+    },
+    {
+      "characterAction": "13/False",
+      "pair": "1-2",
+      "degrees": 129.82218990041204
+    },
+    {
+      "characterAction": "13/True",
+      "pair": "1-2",
+      "degrees": 129.82218990041204
+    },
+    {
+      "characterAction": "14/False",
+      "pair": "1-2",
+      "degrees": 70.11172123490698
+    },
+    {
+      "characterAction": "14/True",
+      "pair": "1-2",
+      "degrees": 70.11172123490698
+    },
+    {
+      "characterAction": "17/False",
+      "pair": "1-2",
+      "degrees": 63.07446419154604
+    },
+    {
+      "characterAction": "17/False",
+      "pair": "2-3",
+      "degrees": 130.9927984680459
+    },
+    {
+      "characterAction": "17/True",
+      "pair": "1-2",
+      "degrees": 63.07446419154604
+    },
+    {
+      "characterAction": "17/True",
+      "pair": "2-3",
+      "degrees": 130.9927984680459
+    }
+  ]
+}

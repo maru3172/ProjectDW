@@ -1,0 +1,402 @@
+diff --git a/Assets/ProjectDW/Scripts/Combat/CombatController.cs b/Assets/ProjectDW/Scripts/Combat/CombatController.cs
+index 8583aed..075d432 100644
+--- a/Assets/ProjectDW/Scripts/Combat/CombatController.cs
++++ b/Assets/ProjectDW/Scripts/Combat/CombatController.cs
+@@ -11,13 +11,21 @@
+ 
+ namespace ProjectDW.Combat
+ {
++    public readonly struct PlannedBrushAction
++    {
++        public int Painter { get; }
++        public int Target { get; }
++        public bool Skill { get; }
++        public BrushStyle Brush { get; }
++        public PlannedBrushAction(int painter,int target,bool skill,BrushStyle brush=BrushStyle.Strike){Painter=painter;Target=target;Skill=skill;Brush=brush;}
++    }
+     [DisallowMultipleComponent]
+     public sealed class CombatController : MonoBehaviour
+     {
+         [SerializeField] BattleStage stage;
+         [SerializeField] BattleHud hud;
+         [SerializeField] CinemachineCamera cameraRig;
+-        public CombatModel Model { get; } = new CombatModel();
++        public CombatModel Model { get; } = new CombatModel(Environment.TickCount);
+         public BattleStage Stage => stage;
+         public event Action Changed;
+         public bool Paused { get; private set; }
+@@ -46,6 +54,12 @@ public string CurrentActionText
+         public bool AwaitingDefenseInput => Model.CanDefend && !defenseGrade.HasValue;
+         public double EnemyElapsed => Math.Max(0, (Paused ? pauseAt : Time.unscaledTimeAsDouble) - enemyStarted);
+         bool usingSkill;
++        readonly List<PlannedBrushAction> plannedActions=new List<PlannedBrushAction>(3);
++        public IReadOnlyList<PlannedBrushAction> PlannedActions => plannedActions;
++        public bool Planning { get; private set; }
++        bool executingPlan;
++        int planTurn=-1;
++        EnemyState planEncounter;
+         string specialAction;
+         double timingStarted;
+         double enemyStarted;
+@@ -101,10 +115,11 @@ void Update()
+                     if(keyboard.fKey.wasPressedThisFrame) UseSkill();
+                     if(keyboard.qKey.wasPressedThisFrame) CycleTarget(-1);
+                     if(keyboard.eKey.wasPressedThisFrame) CycleTarget(1);
+-                    if(keyboard.digit1Key.wasPressedThisFrame) ChoosePainter(0);
+-                    if(keyboard.digit2Key.wasPressedThisFrame) ChoosePainter(1);
+-                    if(keyboard.digit3Key.wasPressedThisFrame) ChoosePainter(2);
+-                    if(keyboard.digit4Key.wasPressedThisFrame) ChoosePainter(3);
++                    bool quick=keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed;
++                    if(keyboard.digit1Key.wasPressedThisFrame) {if(quick)QuickAttack(0);else ChooseCard(0);}
++                    if(keyboard.digit2Key.wasPressedThisFrame) {if(quick)QuickAttack(1);else ChooseCard(1);}
++                    if(keyboard.digit3Key.wasPressedThisFrame) {if(quick)QuickAttack(2);else ChooseCard(2);}
++                    if(keyboard.digit4Key.wasPressedThisFrame) {if(quick)QuickAttack(3);else ChooseCard(3);}
+                 }
+             }
+             if(cameraRig)
+@@ -135,9 +150,80 @@ public void CyclePainter(int direction)
+         }
+         public void UseSkill()
+         {
++            if(Planning && !executingPlan){AddPlannedAction(Model.SelectedPainterIndex,true);return;}
+             if(Paused || !Model.CanUseSkill(Model.SelectedPainterIndex)) return;
+             usingSkill=true; Proceed();
+         }
++        public void QuickAttack(int index)
++        {
++            if(Paused || !Model.CanAct(index))return;
++            bool wasExecuting=executingPlan;executingPlan=true;
++            try{ChoosePainter(index);Proceed();}finally{executingPlan=wasExecuting;}
++        }
++        public void QuickSkill(int index)
++        {
++            if(Paused || !Model.CanUseSkill(index))return;
++            bool wasExecuting=executingPlan;executingPlan=true;
++            try{ChoosePainter(index);UseSkill();}finally{executingPlan=wasExecuting;}
++        }
++        public void TogglePlanning()
++        {
++            if(Paused || Model.Phase!=BattlePhase.Choose)return;
++            Planning=!Planning;if(!Planning)plannedActions.Clear();Refresh();
++        }
++        public void ChooseBrush(BrushStyle brush)
++        {if(!Paused && Model.SelectBrush(brush))Refresh();}
++        public CombatModel PreviewPlannedActions()
++        {
++            var copy=Model;
++            foreach(var step in plannedActions)
++            {
++                copy=copy.PreviewAction(step.Painter,step.Skill,TimingGrade.Perfect,step.Target,step.Brush);
++                if(copy==null)return null;
++                copy.CompletePlayerAction();
++            }
++            return copy;
++        }
++        public string[] PlannedForecasts()
++        {
++            var text=new string[plannedActions.Count];var copy=Model;
++            for(int i=0;i<plannedActions.Count;i++)
++            {
++                var step=plannedActions[i];
++                text[i]=copy?.ChoicePreview(step.Painter,step.Skill,step.Target,step.Brush) ?? "";
++                if(text[i].Length==0){text[i]="이 행동은 변경 필요";copy=null;continue;}
++                copy=copy.PreviewAction(step.Painter,step.Skill,TimingGrade.Perfect,step.Target,step.Brush);copy.CompletePlayerAction();
++            }
++            return text;
++        }
++        public bool AddPlannedAction(int painter,bool skill=false)
++        {
++            if(Paused || !Planning || Model.Phase!=BattlePhase.Choose || plannedActions.Count>=Model.ActionsRemaining)return false;
++            var copy=PreviewPlannedActions();
++            if(copy==null || copy.PreviewAction(painter,skill,TimingGrade.Perfect,Model.TargetIndex,Model.Brush)==null)return false;
++            plannedActions.Add(new PlannedBrushAction(painter,Model.TargetIndex,skill,Model.Brush));ChoosePainter(painter);Refresh();return true;
++        }
++        public void ChooseCard(int painter)
++        {if(Planning)AddPlannedAction(painter,!Model.CanAct(painter) && Model.CanUseSkill(painter));else ChoosePainter(painter);}
++        public void CardAction(int painter,bool skill)
++        {if(Planning)AddPlannedAction(painter,skill);else if(skill)QuickSkill(painter);else QuickAttack(painter);}
++        public void RemovePlannedAction(int slot)
++        {if(Paused || Model.Phase!=BattlePhase.Choose || slot<0 || slot>=plannedActions.Count)return;plannedActions.RemoveAt(slot);Refresh();}
++        public void MovePlannedAction(int from,int to)
++        {
++            if(Paused || Model.Phase!=BattlePhase.Choose || from<0 || to<0 || from>=plannedActions.Count || to>=CombatModel.TurnActionLimit)return;
++            to=Math.Min(to,plannedActions.Count-1);if(from==to)return;
++            var step=plannedActions[from];plannedActions.RemoveAt(from);plannedActions.Insert(to,step);Refresh();
++        }
++        public bool CanExecutePlannedAction => !Paused && Model.Phase==BattlePhase.Choose && plannedActions.Count>0 &&
++            plannedActions[0].Target<Model.Enemies.Count && Model.Enemies[plannedActions[0].Target].Alive &&
++            (plannedActions[0].Skill ? Model.CanUseSkill(plannedActions[0].Painter) : Model.CanAct(plannedActions[0].Painter));
++        public void ExecutePlannedAction()
++        {
++            if(!CanExecutePlannedAction)return;
++            var step=plannedActions[0];plannedActions.RemoveAt(0);ChooseBrush(step.Brush);ChooseTarget(step.Target);
++            if(step.Skill)QuickSkill(step.Painter);else QuickAttack(step.Painter);
++        }
+         public void ChooseRecipe(int index)
+         {
+             if(Paused || index<0 || index>=CombatModel.Recipes.Count || !Model.SelectRecipe(CombatModel.Recipes[index])) return;
+@@ -156,8 +242,7 @@ void CycleTarget(int direction)
+         void SelectNextPainter()
+         {
+             if(Model.Selected.Count != 0) return;
+-            for(int i=0;i<Model.Painters.Count;i++) if(Model.CanAct(i)) { Model.SelectPainter(i); FocusedColor=i; break; }
+-            if(Model.Selected.Count==0) for(int i=0;i<Model.Painters.Count;i++) if(Model.CanUseSkill(i)) { Model.SelectPainter(i); FocusedColor=i; break; }
++            FocusedColor=-1;
+         }
+         public void Wait()
+         {
+@@ -168,6 +253,7 @@ public void Wait()
+         public void Proceed()
+         {
+             if(Paused) return;
++            if(Model.Phase==BattlePhase.Choose && Planning && plannedActions.Count>0 && !executingPlan){ExecutePlannedAction();return;}
+             if(Model.Phase==BattlePhase.Choose && Model.ActionsRemaining==0 && !usingSkill) { EndPlayerTurn(); return; }
+             if(Model.Phase==BattlePhase.Choose && Model.BeginTiming(usingSkill))
+             {
+@@ -175,7 +261,7 @@ public void Proceed()
+                 pendingGrade = null;
+                 LastJudgment = "";
+                 LastMessage = "붓이 앞으로 휘둘러질 때 Space / A";
+-                stage.BeginPlayerSwing(Model.Selected[0], Model.Intent,Model.SelectedPainterIndex);
++                stage.BeginPlayerSwing(Model.Selected[0], Model.Intent,Model.SelectedPainterIndex,usingSkill);
+                 Refresh();
+             }
+             else if(Model.Phase==BattlePhase.Timing) QueueAttackInput();
+@@ -210,6 +296,8 @@ void QueueDefenseInput()
+         public void Back()
+         {
+             if(Paused) { SetPaused(false); return; }
++            if(Planning && Model.Phase==BattlePhase.Choose)
++            {if(plannedActions.Count>0)RemovePlannedAction(plannedActions.Count-1);else TogglePlanning();return;}
+             if(Model.CancelLastColor()) Refresh(); else if(Model.Finished) Restart(true);
+         }
+         void Resolve(TimingGrade grade)
+@@ -221,7 +309,9 @@ void Resolve(TimingGrade grade)
+             ActivePainterIndex=result.ActorIndex;
+             ResolvedTurns++;
+             AppliedPaint = result.Recipe;
+-            LastJudgment=result.Source==AttackSource.Skill ? $"스킬 효과 · {Model.Painters[result.ActorIndex].Definition.SkillName}" : grade==TimingGrade.Perfect?"Perfect! · 최대 위력 · 피해 +6":grade==TimingGrade.Good?"타이밍 성공 · 피해 +3":"타이밍을 놓쳤어요 · 기본 효과 발동";
++            int timingBonus=grade==TimingGrade.Perfect ? 6 : grade==TimingGrade.Good ? 3 : 0;
++            if(result.Source!=AttackSource.Skill && Model.Brush!=BrushStyle.Strike)timingBonus=(timingBonus+1)/2;
++            LastJudgment=result.Source==AttackSource.Skill ? $"스킬 효과 · {Model.Painters[result.ActorIndex].Definition.SkillName}" : grade==TimingGrade.Perfect?$"Perfect! · 최대 위력 · 피해 +{timingBonus}":grade==TimingGrade.Good?$"타이밍 성공 · 피해 +{timingBonus}":"타이밍을 놓쳤어요 · 기본 효과 발동";
+             LastMessage=$"{Model.Painters[result.ActorIndex].Name} · "+(result.Recipe != null ? $"{result.Recipe.Name} 발동 · " : $"{Expeditions.ColorName(result.Actor)} {Model.Target.PaintPercent:0}% · ")+$"{result.Outgoing} 피해"+
+                 (result.BrokeGuard?" · 방어 파괴":"")+
+                 (result.Healed>0?$" · 체력 {result.Healed} 회복":"");
+@@ -442,7 +532,10 @@ TimingGrade OnEnemyImpact(EnemyIntent intent, TurnResult result)
+             int shieldBefore=Model.Defender.Shield;
+             int healthBefore=Model.Defender.Health;
+             int enemyHealthBefore=Model.ActingEnemy.Health;
++            double paintBefore=Model.ActingEnemy.PaintPercent;
+             if (!Model.ApplyEnemyAction(defense)) return TimingGrade.Miss;
++            double washed=paintBefore-Model.ActingEnemy.PaintPercent;
++            if(washed>0){stage.ShowPaintWash(IndexOfActingEnemy());hud.ShowPaintWash(IndexOfActingEnemy(),washed);}
+             int burnDamage=enemyHealthBefore-Model.ActingEnemy.Health;
+             if(burnDamage>0) {stage.ShowBurnHit(IndexOfActingEnemy(),burnDamage);hud.ShowBurnHit(IndexOfActingEnemy(),burnDamage);}
+             int absorbed=shieldBefore-Model.Defender.Shield;
+@@ -462,7 +555,7 @@ TimingGrade OnEnemyImpact(EnemyIntent intent, TurnResult result)
+             else if (intent.Guard)
+                 LastMessage = result.BrokeGuard ? "잉크짐승의 껍질이 깨졌어요." : "잉크짐승이 껍질 속에 웅크렸어요.";
+             else if (result.Stopped)
+-                LastMessage = "덩굴이 잉크 돌진을 막았어요.";
++                { LastMessage = "저지 · "+intent.Name;if(intent.CleansesPaint)hud.ShowTacticalOutcome(IndexOfActingEnemy(),"지우기 저지 · 색 보존"); }
+             else if (result.Incoming == 0)
+                 LastMessage = $"{intent.Name} · 피해를 막았어요.";
+             else
+@@ -507,6 +600,10 @@ public void ToggleSound()
+         { SoundEnabled=!SoundEnabled; if(sfx) sfx.mute=!SoundEnabled; if(ambient) ambient.mute=!SoundEnabled; Refresh(); }
+         void Refresh()
+         {
++            var encounter=Model.Enemies.Count>0 ? Model.Enemies[0] : null;
++            if(!ReferenceEquals(planEncounter,encounter) || planTurn!=Model.BattleTurn || Model.Phase==BattlePhase.Enemy || Model.Phase==BattlePhase.Setup || Model.Finished || Model.Phase==BattlePhase.RoundCleared)
++            {plannedActions.Clear();Planning=false;planTurn=Model.BattleTurn;planEncounter=encounter;}
++            while(plannedActions.Count>Model.ActionsRemaining)plannedActions.RemoveAt(plannedActions.Count-1);
+             if(stage) stage.ShowPainterHealth(Model,FocusedColor);
+             if(stage) stage.ShowEnemyHealth(Model);
+             Changed?.Invoke();
+diff --git a/Assets/ProjectDW/Scripts/UI/BattleHud.cs b/Assets/ProjectDW/Scripts/UI/BattleHud.cs
+index baabd68..2da6d2b 100644
+--- a/Assets/ProjectDW/Scripts/UI/BattleHud.cs
++++ b/Assets/ProjectDW/Scripts/UI/BattleHud.cs
+@@ -50,6 +50,15 @@ public sealed class BattleHud : MonoBehaviour
+         readonly UnityEngine.UI.Button[] partyCards=new UnityEngine.UI.Button[4];
+         readonly UnityEngine.UI.Image[] chargeFills=new UnityEngine.UI.Image[4];
+         readonly TMP_Text[] chargeLabels=new TMP_Text[4];
++        readonly UnityEngine.UI.Button[] quickAttacks=new UnityEngine.UI.Button[4],quickSkills=new UnityEngine.UI.Button[4];
++        readonly TMP_Text[] quickAttackLabels=new TMP_Text[4],quickSkillLabels=new TMP_Text[4];
++        readonly UnityEngine.UI.Button[] orderSlots=new UnityEngine.UI.Button[3];
++        readonly TMP_Text[] orderLabels=new TMP_Text[3];
++        readonly BrushPlanSlot[] orderDabs=new BrushPlanSlot[3];
++        RectTransform orderPanel;
++        UnityEngine.UI.Button orderToggle;
++        TMP_Text orderToggleLabel,attackLabel;
++        readonly UnityEngine.UI.Button[] brushStyles=new UnityEngine.UI.Button[3];
+         readonly TMP_Text[] spreadLabels=new TMP_Text[3];
+         readonly TMP_Text[] statusLabels=new TMP_Text[3];
+         float spreadAge=2;
+@@ -158,22 +167,40 @@ void Build()
+                 passive.rectTransform.sizeDelta=new Vector2(84,26);passive.outlineColor=Palette.Ink;passive.outlineWidth=.2f;
+                 passive.raycastTarget=false;passive.gameObject.SetActive(false);passiveLabels[i]=passive;
+             }
+-            attack=Button("Attack",root,new Vector2(.56f,.045f),new Vector2(.66f,.12f),"공격",Palette.Paper,controller.Proceed,out _);
+-            endTurn=Button("End player turn",root,new Vector2(.56f,.045f),new Vector2(.755f,.12f),"턴 종료 · Enter",Palette.Paper,controller.EndPlayerTurn,out var endTurnLabel); endTurnLabel.fontSize=20;
++            attack=Button("Attack",root,new Vector2(.56f,.045f),new Vector2(.66f,.12f),"공격",Palette.Paper,controller.Proceed,out attackLabel);
++            endTurn=Button("End player turn",root,new Vector2(.855f,.125f),new Vector2(.965f,.16f),"턴 마침",Palette.Paper,controller.EndPlayerTurn,out var endTurnLabel); endTurnLabel.fontSize=18;
+             wait=Button("Wait",root,new Vector2(.67f,.045f),new Vector2(.755f,.12f),"대기",Palette.Paper,controller.Wait,out var waitLabel); waitLabel.fontSize=20;
+             skill=Button("Charged skill",root,new Vector2(.765f,.045f),new Vector2(.965f,.12f),"",Palette.SkillResource,controller.UseSkill,out skillLabel);
+             skillLabel.fontSize=20;
+             for(int i=0;i<4;i++)
+             {
+-                int slot=i; float x=.035f+i*.127f;
+-                partyCards[i]=Button("Party charge "+i,root,new Vector2(x,.035f),new Vector2(x+.118f,.125f),"",Palette.Paper,()=>controller.ChoosePainter(slot),out chargeLabels[i]);
+-                chargeLabels[i].fontSize=18;
+-                chargeLabels[i].rectTransform.anchorMin=new Vector2(.04f,.22f);
+-                var rail=Panel("Skill charge rail",partyCards[i].transform,new Vector2(.06f,.08f),new Vector2(.94f,.17f),Palette.HealthEmpty);
++                int slot=i; float x=.035f+i%2*.255f,y=i<2 ? .16f : .02f;
++                partyCards[i]=Button("Party charge "+i,root,new Vector2(x,y),new Vector2(x+.245f,y+.12f),"",Palette.Paper,()=>controller.ChooseCard(slot),out chargeLabels[i]);
++                chargeLabels[i].fontSize=20;chargeLabels[i].color=Palette.Ink;
++                chargeLabels[i].rectTransform.anchorMin=new Vector2(.025f,.29f);chargeLabels[i].rectTransform.anchorMax=new Vector2(.975f,.99f);
++                quickAttacks[i]=Button("Quick attack "+i,partyCards[i].transform,new Vector2(.025f,.02f),new Vector2(.48f,.24f),"공격",Palette.Paper,()=>controller.CardAction(slot,false),out quickAttackLabels[i]);quickAttackLabels[i].fontSize=17;
++                quickSkills[i]=Button("Quick skill "+i,partyCards[i].transform,new Vector2(.52f,.02f),new Vector2(.975f,.24f),"스킬",Palette.SkillResource,()=>controller.CardAction(slot,true),out quickSkillLabels[i]);quickSkillLabels[i].fontSize=17;
++                var rail=Panel("Skill charge rail",partyCards[i].transform,new Vector2(.06f,.26f),new Vector2(.94f,.28f),Palette.HealthEmpty);
+                 chargeFills[i]=Panel("Skill charge fill",rail.transform,Vector2.zero,new Vector2(0,1),Palette.SkillResource);
+             }
+-            var talent=Panel("Painter talent",root,new Vector2(.035f,.145f),new Vector2(.54f,.26f),Palette.Alpha(Palette.Paper,.94f));
++            var order=Panel("Brush sketch",root,new Vector2(.56f,.165f),new Vector2(.965f,.28f),Palette.Alpha(Palette.Paper,.94f));orderPanel=order.rectTransform;
++            orderToggle=Button("Plan brush order",order.transform,new Vector2(.02f,.73f),new Vector2(.98f,.99f),"붓질 구상하기",Palette.Paper,controller.TogglePlanning,out orderToggleLabel);orderToggleLabel.fontSize=18;
++            for(int i=0;i<3;i++)
++            {
++                int index=i;float x=.015f+i*.328f;
++                orderSlots[i]=Button("Brush order "+i,order.transform,new Vector2(x,.02f),new Vector2(x+.315f,.70f),"",Color.clear,()=>controller.RemovePlannedAction(index),out orderLabels[i]);
++                orderSlots[i].image.raycastTarget=false;orderLabels[i].fontSize=17;orderLabels[i].raycastTarget=false;
++                var dab=Rect("Planned pigment "+i,orderSlots[i].transform,Vector2.zero,Vector2.one).gameObject.AddComponent<BrushPlanSlot>();
++                dab.transform.SetAsFirstSibling();dab.Slot=i;dab.Move=controller.MovePlannedAction;orderDabs[i]=dab;orderSlots[i].targetGraphic=dab;
++            }
++            var talent=Panel("Painter talent",root,new Vector2(.56f,.29f),new Vector2(.965f,.37f),Palette.Alpha(Palette.Paper,.94f));
+             talentLabel=Label("Passive and charge",talent.transform,new Vector2(.025f,.50f),new Vector2(.975f,.96f),"",19,Palette.Wine);
++            talentLabel.enableAutoSizing=true;talentLabel.fontSizeMin=14;talentLabel.fontSizeMax=19;
++            for(int i=0;i<3;i++)
++            {
++                var brush=(BrushStyle)i;float x=.02f+i*.325f;
++                brushStyles[i]=Button("Brush style "+i,talent.transform,new Vector2(x,.51f),new Vector2(x+.31f,.98f),CombatModel.BrushName(brush),Palette.Paper,()=>controller.ChooseBrush(brush),out var styleLabel);styleLabel.fontSize=19;
++            }
+             previewLabel=Label("Paint forecast",talent.transform,new Vector2(.025f,.04f),new Vector2(.975f,.52f),"",17,Palette.Ink);
+             for(int i=0;i<3;i++)
+             {
+@@ -229,7 +256,7 @@ void Refresh()
+             bool choosing=model.Phase==BattlePhase.Choose;
+             bool end=model.Finished || model.Phase==BattlePhase.RoundCleared;
+             RefreshTurnDisplay(model);
+-            actionFocus.transform.parent.gameObject.SetActive(!choosing && model.Phase!=BattlePhase.Setup && !end);
++            actionFocus.transform.parent.gameObject.SetActive(model.Phase!=BattlePhase.Setup && !end);
+             for(int i=0;i<painterHealthLabels.Length;i++)
+             {
+                 bool visible=i<model.Painters.Count && model.Phase!=BattlePhase.Setup;
+@@ -252,23 +279,55 @@ void Refresh()
+             }
+             for(int i=0;i<painterTargets.Length;i++) painterTargets[i].gameObject.SetActive(choosing && i<model.Painters.Count && model.CanSelectPainter(i));
+             attack.gameObject.SetActive(choosing && model.ActionsRemaining>0); wait.gameObject.SetActive(choosing && model.ActionsRemaining>0);
+-            endTurn.gameObject.SetActive(choosing && model.ActionsRemaining==0); endTurn.interactable=!controller.Paused;
+-            attack.interactable=wait.interactable=!controller.Paused && model.CanAct(model.SelectedPainterIndex);
++            endTurn.gameObject.SetActive(choosing); endTurn.interactable=!controller.Paused;
++            attack.interactable=!controller.Paused && (controller.Planning && controller.PlannedActions.Count>0 ? controller.CanExecutePlannedAction : model.CanAct(model.SelectedPainterIndex));
++            wait.interactable=!controller.Paused && model.CanAct(model.SelectedPainterIndex);
++            attackLabel.text=controller.Planning && controller.PlannedActions.Count>0 ? "다음 붓질" : "공격";
+             var focused=model.SelectedPainter;
+             talentLabel.transform.parent.gameObject.SetActive(choosing);
+-            talentLabel.text=focused==null ? "화가 선택 · 1–4 / 방향키" : $"{focused.Name} · {focused.Definition.PassiveName} · {focused.Definition.PassiveDescription}";
+-            previewLabel.text=model.ActionPreview(!model.CanAct(model.SelectedPainterIndex) && model.CanUseSkill(model.SelectedPainterIndex));
+-            skill.gameObject.SetActive(choosing);
++            talentLabel.gameObject.SetActive(false);
++            for(int i=0;i<3;i++){brushStyles[i].interactable=!controller.Paused;brushStyles[i].image.color=(BrushStyle)i==model.Brush ? Palette.Gold : Palette.Paper;}
++            talentLabel.text=controller.Planning ? "이번 턴 붓질" : focused==null ? "화가 선택" : $"{focused.Name} · {focused.Definition.PassiveName}";
++            previewLabel.text=controller.Planning || focused==null ? "Perfect 예측" : model.ActionPreview(!model.CanAct(model.SelectedPainterIndex) && model.CanUseSkill(model.SelectedPainterIndex));
++            skill.gameObject.SetActive(choosing && !controller.Planning);
+             skill.interactable=!controller.Paused && model.CanUseSkill(model.SelectedPainterIndex);
+             skillLabel.text=focused?.SkillReady==true ? focused.Definition.SkillName+$" · 비용 {focused.Definition.SkillCost} · F" : $"스킬 {focused?.Charge ?? 0} / {focused?.Definition.SkillCost ?? 50}";
++            orderPanel.gameObject.SetActive(choosing);
++            orderToggleLabel.text=controller.Planning ? "붓질 구상 · 접기" : "붓질 구상";
++            orderToggle.interactable=!controller.Paused;
++            orderToggle.GetComponent<RectTransform>().anchorMin=new Vector2(.02f,controller.Planning ? .73f : .15f);
++            orderToggle.GetComponent<RectTransform>().anchorMax=new Vector2(.98f,controller.Planning ? .99f : .85f);
++            var forecasts=controller.Planning && choosing ? controller.PlannedForecasts() : null;
++            for(int i=0;i<orderSlots.Length;i++)
++            {
++                bool filled=i<controller.PlannedActions.Count;orderSlots[i].gameObject.SetActive(controller.Planning);
++                orderSlots[i].interactable=choosing && filled && !controller.Paused;
++                orderDabs[i].DragEnabled=choosing && filled && !controller.Paused;orderDabs[i].DropEnabled=choosing && !controller.Paused;
++                if(filled)
++                {
++                    var step=controller.PlannedActions[i];var painter=model.Painters[step.Painter];
++                    var prediction=forecasts!=null && i<forecasts.Length ? forecasts[i] : "";
++                    int line=prediction.IndexOf('\n');if(line>=0)prediction=prediction.Substring(line+1);
++                    orderLabels[i].text=$"{i+1} {painter.Name} · {(step.Skill ? "스킬" : CombatModel.BrushName(step.Brush))}\n적: {model.Enemies[step.Target].Name}\n{prediction}";
++                    orderDabs[i].color=Color.Lerp(Palette.Paper,Palette.PigmentColor(painter.Color),.48f);
++                }
++                else {orderLabels[i].text=$"{i+1}\n물감 고르기";orderDabs[i].color=Palette.Alpha(Palette.Paper,.45f);}
++            }
++            var forecastModel=controller.Planning && choosing ? controller.PreviewPlannedActions() : model;
+             for(int i=0;i<partyCards.Length;i++)
+             {
+                 bool visible=i<model.Painters.Count && !end; partyCards[i].gameObject.SetActive(visible);
+                 if(!visible) continue;
+                 var painter=model.Painters[i]; bool ready=painter.SkillReady;
+-                chargeLabels[i].text=$"{i+1} {painter.Name} · {(painter.Alive ? painter.Charge+"%" : "쓰러짐")}\n{(!painter.Alive ? "휴식" : model.HasActed(i) ? ready ? "공격 완료 · 스킬" : "행동 완료" : ready ? "공격 가능 · 스킬" : "행동 가능")}";
++                bool canAttack=forecastModel!=null && forecastModel.CanAct(i),canSkill=forecastModel!=null && forecastModel.CanUseSkill(i);
++                string forecast=choosing && forecastModel!=null ? forecastModel.ChoicePreview(i,!canAttack && canSkill,model.TargetIndex,model.Brush) : "";
++                string planned="";for(int n=0;n<controller.PlannedActions.Count;n++)if(controller.PlannedActions[n].Painter==i)planned+=(n+1).ToString()+" ";
++                chargeLabels[i].text=$"{painter.Name} · {(painter.Alive ? painter.Charge+"%" : "쓰러짐")}"+(planned.Length>0 ? $" · 구상 {planned.Trim()}" : "")+"\n"+(forecast.Length>0 ? forecast : planned.Length>0 ? "구상 중" : !painter.Alive ? "휴식" : model.HasActed(i) ? "공격 완료" : controller.Planning ? "구상 3/3" : "행동 가능");
+                 partyCards[i].image.color=painter.Alive ? Palette.PigmentColor(painter.Color) : Palette.Muted;
+-                partyCards[i].interactable=!controller.Paused && model.CanSelectPainter(i);
++                partyCards[i].interactable=!controller.Paused && forecastModel!=null && forecastModel.CanSelectPainter(i);
++                quickAttacks[i].gameObject.SetActive(choosing);quickSkills[i].gameObject.SetActive(choosing);
++                quickAttacks[i].interactable=!controller.Paused && canAttack;quickSkills[i].interactable=!controller.Paused && canSkill;
++                quickAttackLabels[i].text=CombatModel.BrushName(model.Brush)+(controller.Planning ? " 담기" : "");quickSkillLabels[i].text=controller.Planning ? "스킬 담기" : "스킬";
+                 var outline=partyCards[i].GetComponent<UnityEngine.UI.Outline>();
+                 if(!outline) outline=partyCards[i].gameObject.AddComponent<UnityEngine.UI.Outline>();
+                 outline.effectDistance=new Vector2(2,-2); outline.effectColor=ready ? Palette.SkillResource : Palette.Wine;
+@@ -288,11 +347,13 @@ void Refresh()
+                     var state=model.Enemies[i];
+                     var marks=new List<string>();
+                     if(state.Burn>0 && state.BurnTurns>0) marks.Add($"<color=#EDB08A>잔불 {state.Burn}</color>");
+-                    if(state.DamageReduction>0 || state.Stopped) marks.Add($"<color=#C2D6AB>약화 {state.DamageReduction}</color>");
++                    if(state.Stopped)marks.Add("<color=#C2D6AB>저지</color>");else if(state.DamageReduction>0)marks.Add($"<color=#C2D6AB>약화 {state.DamageReduction}</color>");
++                    if(model.ProtectorIndex(i)>=0)marks.Add("<color=#ECC365>엄호</color>");
+                     if(state.ExposureBonus>0) marks.Add($"<color=#D6BFE3>약점 {state.ExposureBonus}</color>");
+-                    if(model.IntentFor(i).Guard) marks.Add("<color=#B9E3EE>방어</color>");
+-                    string regional=state.CounterReady && !state.Stopped ? "<color=#ECC365>가시 반격 준비\n100% 폭발로 해제</color>" : state.IceArmor>0 ? $"<color=#B9E3EE>얼음 갑옷 {state.IceArmor}\n정확 타격 · 폭발</color>" : state.Trait==EnemyTrait.BellKeeper && !state.Stopped ? "<color=#ECC365>경종 지원 +2\n지원자 우선 처치</color>" : "";
+-                    statusLabels[i].text=regional+(regional.Length>0 && marks.Count>0 ? "\n" : "")+string.Join(" · ",marks);
++                    var plan=model.IntentFor(i);
++                    string next=state.Stopped ? "행동 봉쇄" : plan.Guard ? "호위" : $"{(plan.CleansesPaint ? "지우기25 · " : "")}{(plan.Charge ? "돌진" : plan.Ranged ? "원거리" : "근접")} {Mathf.Max(0,plan.Damage-state.DamageReduction)} · {(plan.Ranged ? "막기" : "패링")}";
++                    string regional=state.CounterReady && !state.Stopped ? "<color=#ECC365>가시 반격 준비</color>" : state.IceArmor>0 ? $"<color=#B9E3EE>얼음 갑옷 {state.IceArmor}</color>" : state.Trait==EnemyTrait.BellKeeper && !state.Stopped ? "<color=#ECC365>경종 지원 +2</color>" : "";
++                    statusLabels[i].text=next+(regional.Length>0 ? "\n"+regional : "")+(marks.Count>0 ? "\n"+string.Join(" · ",marks) : "");
+                 }
+                 bool stackVisible=visible && model.Enemies[i].Alive && !controller.Stage.IsStackHidden(i);
+                 if(i<model.Enemies.Count && !ReferenceEquals(paintOwners[i],model.Enemies[i]))
+@@ -332,7 +393,7 @@ void Refresh()
+                 enemyNumbers[i].outlineColor=model.IsBossRound ? Palette.Ink : Palette.Paper;
+                 enemyNumbers[i].outlineWidth=.12f;
+             }
+-            actionFocus.text=controller.CurrentActionText+(choosing ? " · 적 클릭 / Q·E: 적 변경" : "");
++            actionFocus.text=choosing ? $"행동 {new string('●',model.ActionsRemaining)}{new string('○',CombatModel.TurnActionLimit-model.ActionsRemaining)}  {model.ActionsRemaining}/{CombatModel.TurnActionLimit} · {model.Target.Name}" : controller.CurrentActionText;
+             targetMarker.gameObject.SetActive(!end && model.Phase!=BattlePhase.Setup);
+             targetArrow.color=model.Phase==BattlePhase.Enemy ? Palette.Wine : Palette.Gold;
+             for(int i=0;i<enemyTargets.Length;i++) enemyTargets[i].gameObject.SetActive(choosing && i<model.Enemies.Count && model.Enemies[i].Alive && !controller.Paused);
+@@ -451,6 +512,8 @@ public void ShowImpact(TurnResult result,bool includeRecipients=true)
+             if(result.Reaction!=null && !result.Reaction.IsPure)
+                 effect+=(effect.Length>0 ? "\n" : "")+$"{Expeditions.ColorName(result.Reaction.BaseColor)}·{Expeditions.ColorName(result.Reaction.FinishColor)} 잔향";
+             if(result.Source==AttackSource.Skill && result.Reaction==null) effect="스킬 효과 · "+controller.Model.Painters[result.ActorIndex].Definition.SkillName;
++            else if(result.Reaction==null && result.Source!=AttackSource.Counter)
++                effect=result.BrokeGuard ? "호위 해제!" : result.Stopped ? "저지!" : result.DamageReduced>0 ? $"약화 {result.DamageReduced}" : controller.Model.Brush==BrushStyle.Coat ? $"덧칠 +{result.IncomingPercent:0}%" : effect;
+             if(includeRecipients && result.Splashes!=null && result.Splashes.Count>0)
+             {
+                 effect+=(effect.Length>0 ? "\n" : "")+"전체 번짐!";
+@@ -472,6 +535,9 @@ public void ShowAllyImpact(AllyImpact ally,Color color,bool includeCharge=true)
+         }
+         public void ShowShieldAbsorption(int painter,int amount)
+         { if(amount>0) ShowAllyEffect(painter,$"보호막 {amount} 흡수",Palette.Shield); }
++        public void ShowTacticalOutcome(int target,string text)
++        { impactTarget=target;impactAge=0;impactLabel.text=text;impactLabel.gameObject.SetActive(true); }
++        public void ShowPaintWash(int target,double amount)=>ShowTacticalOutcome(target,$"색 -{amount:0}%");
+         public void ShowBurnHit(int target,int damage) {if(damage>0) ShowHit(target,"잔불",damage);}
+         void UpdateShield(int index,PainterState painter)
+         {

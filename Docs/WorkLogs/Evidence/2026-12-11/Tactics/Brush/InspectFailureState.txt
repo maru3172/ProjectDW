@@ -1,0 +1,1 @@
+phase=Choose,brush=Coat,ap=2,hp=496,paint=45,actor=0,selected=-1,planning=True,planned=1,intent=잉크 튀기기

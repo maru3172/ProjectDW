@@ -56,8 +56,9 @@ namespace ProjectDW.Combat
         public bool Guard { get; }
         public bool Charge { get; }
         public bool Ranged { get; }
-        internal EnemyIntent(string name, string description, int damage, bool guard = false, bool charge = false, bool ranged = false)
-        { Name = name; Description = description; Damage = damage; Guard = guard; Charge = charge; Ranged = ranged; }
+        public bool CleansesPaint { get; }
+        internal EnemyIntent(string name, string description, int damage, bool guard = false, bool charge = false, bool ranged = false,bool cleansesPaint=false)
+        { Name = name; Description = description; Damage = damage; Guard = guard; Charge = charge; Ranged = ranged; CleansesPaint=cleansesPaint; }
     }
 
     public sealed class StrikeImpact
@@ -101,6 +102,9 @@ namespace ProjectDW.Combat
             Healed = healed; Stopped = stopped; BrokeGuard = brokeGuard; Actor = actor; TargetIndex = targetIndex; ConsumedPercent = consumedPercent;
             Source=source; Strength=strength; Reaction=reaction; IncomingPercent=incomingPercent;
             Shielded=shielded>=0 ? shielded : recipe?.Shield ?? 0; DamageReduced=damageReduced; ExposureGranted=exposureGranted; }
+        internal TurnResult WithStrikeSlice(int damage,double paint)
+            => new TurnResult(Recipe,Grade,damage,Incoming,Healed,Stopped,BrokeGuard,Actor,TargetIndex,ConsumedPercent,Source,Strength,Reaction,paint,
+                Shielded,DamageReduced,ExposureGranted,ActorIndex,ChargeGained,PassiveTriggered,Splashes,Allies,Steps,TargetEffects,Contact);
         internal TurnResult WithTargetEffects(EnemyEffectState effects)
             => new TurnResult(Recipe,Grade,Outgoing,Incoming,Healed,Stopped,BrokeGuard,Actor,TargetIndex,ConsumedPercent,Source,Strength,Reaction,IncomingPercent,
                 Shielded,DamageReduced,ExposureGranted,ActorIndex,ChargeGained,PassiveTriggered,Splashes,Allies,Steps,effects,Contact);
@@ -190,6 +194,10 @@ namespace ProjectDW.Combat
         public const int MaxEnemyHealth = 190;
         public const int CounterDamage = 6;
         public const int BaseDamage = 6;
+        public const int TurnActionLimit = 3;
+        public const double PaintWashAmount = 25;
+        int? comboDamageOverride;
+        double? comboPaintOverride,comboPaintThreshold;
         public const double WeakPaintPercent = 10;
         public const double StrongPaintPercent = 30;
         public const double FinisherBonus = 1.2;
@@ -258,6 +266,8 @@ namespace ProjectDW.Combat
         int enemyCursor;
         bool enemyActionApplied;
         bool counterPending;
+        int actionsSpent;
+        public int EncounterSeed { get; }
         public IReadOnlyList<Pigment> Palette => paletteView;
         public IReadOnlyList<Pigment> Selected => selectedView;
         public BattlePhase Phase { get; private set; } = BattlePhase.Setup;
@@ -275,7 +285,7 @@ namespace ProjectDW.Combat
         public MapDefinition Location => Expeditions.Get(Map);
         public int Round { get; private set; } = 1;
         public bool IsBossRound => Round == 3;
-        public int ActionsRemaining => painters.FindAll(p => p.Alive && !acted.Contains(p.Definition.Id)).Count;
+        public int ActionsRemaining => Math.Max(0,TurnActionLimit-actionsSpent);
         public int Turn { get; private set; }
         // Zero-based across all rounds; Turn remains round-local for enemy patterns.
         public int BattleTurn { get; private set; }
@@ -285,13 +295,19 @@ namespace ProjectDW.Combat
         {
             if (enemies.Count == 0) return default;
             EnemyIntent intent;
-            if (enemies[index].IsBoss) intent=Intents[Turn % Intents.Length];
+            if (enemies[index].IsBoss) intent=Intents[PatternBeat(index,Intents.Length)];
             else
             {
-                intent=EnemyRoster.Intent(enemies[index].Species,Turn,index);
+                intent=EnemyRoster.Intent(enemies[index].Species,PatternBeat(index,3),index);
             }
             bool rally=enemies.Exists(e=>e.Alive && !e.Stopped && e.Trait==EnemyTrait.BellKeeper);
-            return rally && intent.Damage>0 ? new EnemyIntent(intent.Name,"경종 지원 +2 · "+(intent.Damage+2)+" 피해",intent.Damage+2,intent.Guard,intent.Charge,intent.Ranged) : intent;
+            return rally && intent.Damage>0 ? new EnemyIntent(intent.Name,"경종 지원 +2 · "+(intent.Damage+2)+" 피해",intent.Damage+2,intent.Guard,intent.Charge,intent.Ranged,intent.CleansesPaint) : intent;
+        }
+        public int ProtectorIndex(int target)
+        {
+            if(target<0 || target>=enemies.Count || !enemies[target].Alive)return -1;
+            for(int i=0;i<enemies.Count;i++)if(i!=target && Math.Abs(i-target)==1 && enemies[i].Alive && !enemies[i].Stopped && enemies[i].ExposureBonus<5 && IntentFor(i).Guard)return i;
+            return -1;
         }
         public bool CanEnemyRiposte(int enemyIndex,int painterIndex) => Phase==BattlePhase.Resolving && enemyIndex>=0 && enemyIndex<enemies.Count && painterIndex>=0 && painterIndex<painters.Count && enemies[enemyIndex].Alive && enemies[enemyIndex].CounterReady && !enemies[enemyIndex].Stopped && painters[painterIndex].Alive;
         public bool ApplyEnemyRiposte(int enemyIndex,int painterIndex,out int healthDamage,out int absorbed)
@@ -305,7 +321,16 @@ namespace ProjectDW.Combat
         }
         public bool Finished => Phase == BattlePhase.Won || Phase == BattlePhase.Lost;
         public MixRecipe SelectedRecipe => selected.Count == 1 && Target?.Paint is Pigment paint ? FindRecipe(paint, selected[0]) : null;
-        public CombatModel() { paletteView = palette.AsReadOnly(); selectedView = selected.AsReadOnly(); enemyView = enemies.AsReadOnly(); painterView = painters.AsReadOnly(); }
+        public CombatModel(int encounterSeed=0) { EncounterSeed=encounterSeed;paletteView = palette.AsReadOnly(); selectedView = selected.AsReadOnly(); enemyView = enemies.AsReadOnly(); painterView = painters.AsReadOnly(); }
+        int PatternBeat(int index,int count)
+        {
+            if(EncounterSeed==0)return Turn%count;
+            // Shuffle a bounded bag of the species' existing patterns; reads never reroll the plan.
+            uint hash=unchecked((uint)EncounterSeed+(uint)(Round*397+(int)Map*7919+index*101+Turn/count*65537));
+            hash^=hash>>16;hash*=0x7feb352d;hash^=hash>>15;hash*=0x846ca68b;hash^=hash>>16;
+            int offset=(int)(hash%(uint)count),stride=(hash&256)==0 ? 1 : count-1;
+            return (offset+Turn%count*stride)%count;
+        }
         static bool Valid(Pigment pigment) => pigment >= Pigment.Red && pigment <= Pigment.Purple;
         public static MixRecipe FindRecipe(Pigment a, Pigment b)
         { foreach (var recipe in Recipes) if (recipe.Matches(a,b)) return recipe; return null; }
@@ -315,10 +340,10 @@ namespace ProjectDW.Combat
         public int IncomingDamage => Math.Max(0,IncomingBeforeShield-(Defender?.Shield ?? 0));
         public bool CanDefend => Phase == BattlePhase.Enemy && !enemyActionApplied && IncomingBeforeShield > 0;
         public bool HasActed(Pigment color) => !painters.Exists(p=>p.Color==color && p.Alive && !acted.Contains(p.Definition.Id));
-        public bool CanAct(Pigment color) => Phase==BattlePhase.Choose && !HasActed(color);
+        public bool CanAct(Pigment color) => Phase==BattlePhase.Choose && ActionsRemaining>0 && !HasActed(color);
         public bool HasActed(int index) => index>=0 && index<painters.Count && acted.Contains(painters[index].Definition.Id);
-        public bool CanAct(int index) => Phase==BattlePhase.Choose && index>=0 && index<painters.Count && painters[index].Alive && !acted.Contains(painters[index].Definition.Id);
-        public bool CanUseSkill(int index) => Phase==BattlePhase.Choose && index>=0 && index<painters.Count && painters[index].SkillReady;
+        public bool CanAct(int index) => Phase==BattlePhase.Choose && ActionsRemaining>0 && index>=0 && index<painters.Count && painters[index].Alive && !acted.Contains(painters[index].Definition.Id);
+        public bool CanUseSkill(int index) => Phase==BattlePhase.Choose && ActionsRemaining>0 && index>=0 && index<painters.Count && painters[index].SkillReady;
         public bool CanSelectPainter(int index) => CanAct(index) || CanUseSkill(index);
         public bool SelectPainter(int index)
         {
@@ -395,9 +420,9 @@ namespace ProjectDW.Combat
         }
         public static TimingGrade Judge(double elapsed) => JudgeAt(elapsed, TargetSeconds);
         public static TimingGrade JudgeDefense(double elapsed) => JudgeAt(elapsed, EnemyContactSeconds);
-        static TimingGrade JudgeAt(double elapsed, double contact)
+        public static TimingGrade JudgeAt(double elapsed, double contact)
         {
-            if (double.IsNaN(elapsed) || double.IsInfinity(elapsed) || elapsed < 0 || elapsed >= contact + GoodWindow)
+            if (double.IsNaN(contact) || double.IsInfinity(contact) || contact<=0 || double.IsNaN(elapsed) || double.IsInfinity(elapsed) || elapsed < 0 || elapsed >= contact + GoodWindow)
                 return TimingGrade.Miss;
             double difference = Math.Abs(elapsed - contact);
             return difference <= PerfectWindow ? TimingGrade.Perfect :
@@ -409,8 +434,9 @@ namespace ProjectDW.Combat
             if (Phase != BattlePhase.Timing || selected.Count != 1 ||
                 grade < TimingGrade.Miss || grade > TimingGrade.Perfect || source < AttackSource.Normal || source > AttackSource.Skill) return false;
             var painter=SelectedPainter;
-            if(painter==null || !painter.Alive || (source==AttackSource.Skill ? !painter.SkillReady : acted.Contains(painter.Definition.Id))) return false;
+            if(painter==null || !painter.Alive || ActionsRemaining==0 || (source==AttackSource.Skill ? !painter.SkillReady : acted.Contains(painter.Definition.Id))) return false;
             if(source==AttackSource.Skill) painter.Charge-=painter.Definition.SkillCost;
+            actionsSpent++;
             if(source==AttackSource.Timed && grade==TimingGrade.Miss) source=AttackSource.Normal;
             result=ResolveHit(TargetIndex,painter,grade,source);
             if(source!=AttackSource.Skill) acted.Add(painter.Definition.Id);
@@ -482,20 +508,59 @@ namespace ProjectDW.Combat
         }
         public string ActionPreview(bool skill=false)
         {
-            if(SelectedPainter==null || Target==null) return "화가와 적을 선택하세요";
-            var painter=SelectedPainter;
-            double dose=PaintDose(painter,TimingGrade.Perfect,skill ? AttackSource.Skill : AttackSource.Timed,Target);
-            var reactions=PreviewReactions(skill);
-            if(reactions.Count==0) return $"성공 시 {Math.Min(100,Target.PaintPercent+dose):0}% / 100% · 색을 순서대로 쌓기";
-            var names=new List<string>(); foreach(var reaction in reactions) names.Add(reaction.Recipe.Name);
-            double overflow=Math.Max(0,Target.PaintPercent+dose-100);
-            return $"100% · {reactions.Count}연쇄: "+string.Join(" → ",names)+(overflow>0 ? $" · 다음 게이지 {Expeditions.ColorName(painter.Color)} {overflow:0}%" : "")+"\n"+reactions[0].Recipe.Description;
+            return SelectedPainter==null || Target==null ? "화가와 적 선택" : ChoicePreview(SelectedPainterIndex,skill);
+        }
+        public CombatModel PreviewAction(int painterIndex,bool skill=false,TimingGrade grade=TimingGrade.Perfect,int targetIndex=-1)
+            => PreviewAction(painterIndex,skill,grade,out _,targetIndex);
+        CombatModel PreviewAction(int painterIndex,bool skill,TimingGrade grade,out TurnResult result,int targetIndex=-1,int? damageOverride=null,double? paintOverride=null,double? thresholdOverride=null)
+        {
+            result=default;
+            int previewTarget=targetIndex<0 ? TargetIndex : targetIndex;
+            if(!(skill ? CanUseSkill(painterIndex) : CanAct(painterIndex)) || previewTarget<0 || previewTarget>=enemies.Count || !enemies[previewTarget].Alive)return null;
+            var copy=CaptureAttackState(previewTarget);
+            copy.comboDamageOverride=damageOverride;copy.comboPaintOverride=paintOverride;copy.comboPaintThreshold=thresholdOverride;
+            if(!copy.SelectPainter(painterIndex) || !copy.BeginTiming(skill) || !copy.TryResolve(grade,out result,skill ? AttackSource.Skill : AttackSource.Timed))return null;
+            return copy;
+        }
+        internal CombatModel CaptureAttackState(int previewTarget)
+        {
+            var copy=new CombatModel(EncounterSeed) {Map=Map,Round=Round,Turn=Turn,BattleTurn=BattleTurn,Phase=BattlePhase.Choose,TargetIndex=previewTarget,actionsSpent=actionsSpent};
+            copy.party.Clear();copy.party.AddRange(party);copy.SyncPalette();
+            copy.painters.Clear();foreach(var painter in painters)copy.painters.Add(new PainterState(painter.Definition.Id) {Health=painter.Health,Shield=painter.Shield,Charge=painter.Charge});
+            foreach(var target in enemies)
+            {
+                var clone=new EnemyState(target.Name,target.MaxHealth,target.IsBoss,target.Trait,target.Species) {Health=target.Health};
+                new EnemyEffectState(target).ApplyTo(clone);copy.enemies.Add(clone);
+            }
+            foreach(int id in acted)copy.acted.Add(id);
+            return copy;
+        }
+        internal TurnResult PreviewCombo(int painterIndex,bool skill,TimingGrade grade,int targetIndex,int? damage=null,double? paint=null,double? threshold=null)
+        {
+            if(PreviewAction(painterIndex,skill,grade,out var result,targetIndex,damage,paint,threshold)==null)throw new InvalidOperationException("Combo forecast is unavailable.");
+            return result;
+        }
+        internal MixReaction CurrentPaintReaction(int targetIndex,Pigment actor)
+        {
+            var original=enemies[targetIndex];var copy=new EnemyState(original.Name,original.MaxHealth,original.IsBoss,original.Trait,original.Species){Health=original.Health};
+            new EnemyEffectState(original).ApplyTo(copy);var reactions=FillPaint(copy,actor,0);return reactions.Count>0 ? reactions[0] : null;
+        }
+        public string ChoicePreview(int painterIndex,bool skill=false,int targetIndex=-1)
+        {
+            var copy=PreviewAction(painterIndex,skill,TimingGrade.Perfect,out var result,targetIndex);if(copy==null)return "";
+            var target=enemies[copy.TargetIndex];int damage=target.Health-copy.Target.Health;
+            string outcome=!copy.Target.Alive ? "처치" : $"색 {copy.Target.PaintPercent:0}%";
+            var actor=painters[painterIndex];int reactions=0;var names=new List<string>();
+            foreach(var step in result.Steps)if(step.Reaction!=null){reactions++;if(names.Count<2)names.Add(step.Reaction.Recipe.Name);}
+            string benefit=result.BrokeGuard && !target.Stopped ? " · 호위 해제" : copy.Target.Stopped && !target.Stopped ? " · 저지" : copy.Target.DamageReduction>target.DamageReduction ? $" · 약화{copy.Target.DamageReduction}" : copy.painters[painterIndex].Health>actor.Health ? " · 회복" : copy.painters[painterIndex].Shield>actor.Shield ? " · 보호" : "";
+            if(reactions>0)return $"피해 {damage} · {(copy.Target.Alive ? reactions+"연쇄" : "처치")}\n{string.Join("→",names)}{(reactions>2 ? "…" : "")} {copy.Target.PaintPercent:0}%{(reactions==1 ? benefit : "")}";
+            return $"피해 {damage} · {outcome}{benefit}";
         }
         TurnResult ResolveHit(int index,PainterState painter,TimingGrade grade,AttackSource source)
         {
             var target=enemies[index];
             bool hadSameColor=target.Paint==painter.Color;
-            double incoming=PaintDose(painter,grade,source,target);
+            double incoming=comboPaintOverride ?? PaintDose(painter,grade,source,target);
             var health=new int[painters.Count]; var shields=new int[painters.Count]; var charges=new int[painters.Count];
             for(int i=0;i<painters.Count;i++) { health[i]=painters[i].Health; shields[i]=painters[i].Shield; charges[i]=painters[i].Charge; }
             StrikeImpact contact=null;
@@ -541,18 +606,21 @@ namespace ProjectDW.Combat
         {
             var target=enemies[index]; var intent=IntentFor(index); var passive=painter.Definition.Passive;
             int actorIndex=painters.IndexOf(painter), chargeBefore=painter.Charge;
+            int healthBeforeDirect=target.Health;
             var healthBefore=new int[painters.Count]; var shieldsBefore=new int[painters.Count]; var chargesBefore=new int[painters.Count];
             for(int i=0;i<painters.Count;i++) { healthBefore[i]=painters[i].Health; shieldsBefore[i]=painters[i].Shield; chargesBefore[i]=painters[i].Charge; }
             string passiveText="";
             bool hadBurn=target.Burn>0;
             PaintStrength strength=source==AttackSource.Skill || source==AttackSource.Timed && grade!=TimingGrade.Miss ? PaintStrength.Strong : PaintStrength.Weak;
-            if(incoming>(source==AttackSource.Skill ? 45 : strength==PaintStrength.Strong ? 30 : 10)) passiveText=painter.Definition.PassiveName;
+            if(incoming>(comboPaintThreshold ?? (source==AttackSource.Skill ? 45 : strength==PaintStrength.Strong ? 30 : 10))) passiveText=painter.Definition.PassiveName;
             int timing=firstStep && (source==AttackSource.Timed || source==AttackSource.Skill) ? grade==TimingGrade.Perfect ? 6 : grade==TimingGrade.Good ? 3 : 0 : 0;
             int bonus=passive==PainterPassive.Ember && reaction!=null && !reaction.IsPure ? 4 : 0;
             if(bonus>0) passiveText=painter.Definition.PassiveName;
             int skillDamage=firstStep && source==AttackSource.Skill ? passive==PainterPassive.Ember ? 12 : passive==PainterPassive.Afterglow ? 6 : 0 : 0;
-            int raw=(firstStep ? source==AttackSource.Counter ? CounterDamage : BaseDamage : 0)+(reaction?.Damage ?? 0)+timing+target.ExposureBonus+bonus+skillDamage;
-            int hit=intent.Guard && !(source==AttackSource.Skill && passive==PainterPassive.Prism) ? (int)Math.Ceiling(raw*(.35+.65*(reaction?.GuardPenetration ?? 0))) : raw;
+            int direct=firstStep ? source==AttackSource.Counter ? CounterDamage : BaseDamage : 0;
+            int raw=direct+(reaction?.Damage ?? 0)+timing+target.ExposureBonus+bonus+skillDamage;
+            int hit=intent.Guard && !target.Stopped && !(source==AttackSource.Skill && passive==PainterPassive.Prism) ? (int)Math.Ceiling(raw*(.35+.65*(reaction?.GuardPenetration ?? 0))) : raw;
+            if(ProtectorIndex(index)>=0 && !(source==AttackSource.Skill && passive==PainterPassive.Prism))hit=(int)Math.Ceiling(hit*(.65+.35*(reaction?.GuardPenetration ?? 0)));
             if(target.IceArmor>0)
             {
                 if(reaction==null && grade!=TimingGrade.Perfect && source!=AttackSource.Counter) hit=Math.Max(1,hit-target.IceArmor);
@@ -620,6 +688,8 @@ namespace ProjectDW.Combat
                         int selfHeal=Math.Min(5,PainterState.MaxHealth-painter.Health); painter.Health+=selfHeal; heal+=selfHeal; break;
                 }
             }
+            if(firstStep && reaction==null && comboDamageOverride.HasValue)
+            {hit=comboDamageOverride.Value;target.Health=Math.Max(0,healthBeforeDirect-hit);}
             // Each designated reaction spreads once; secondary bursts never recursively spread.
             var splashes=new List<SplashImpact>();
             bool area=allowSpread && (firstStep && source==AttackSource.Skill && painter.Definition.AreaSkill || reaction!=null && reaction.Recipe.Spreads);
@@ -633,7 +703,8 @@ namespace ProjectDW.Combat
                     double dose=15+(passive==PainterPassive.Overflow ? 10 : 0);
                     var chains=FillPaint(other,painter.Color,dose);
                     int splashRaw=Math.Max(3,(int)Math.Ceiling((reaction?.Damage ?? 12)*.5))+(passive==PainterPassive.Overflow ? 5 : 0);
-                    int damage=otherIntent.Guard ? (int)Math.Ceiling(splashRaw*.35) : splashRaw;
+                    int damage=otherIntent.Guard && !other.Stopped ? (int)Math.Ceiling(splashRaw*.35) : splashRaw;
+                    if(ProtectorIndex(i)>=0)damage=(int)Math.Ceiling(damage*.65);
                     if(other.IceArmor>0)
                     {
                         if(chains.Count==0 && grade!=TimingGrade.Perfect && source!=AttackSource.Counter) damage=Math.Max(1,damage-other.IceArmor);
@@ -708,7 +779,7 @@ namespace ProjectDW.Combat
             if (Phase != BattlePhase.Resolving) return false;
             if (PlayerHealth==0) Phase=BattlePhase.Lost;
             else if (!enemies.Exists(e => e.Alive)) Phase = IsBossRound ? BattlePhase.Won : BattlePhase.RoundCleared;
-            else if (ActionsRemaining > 0 || painters.Exists(p=>p.SkillReady))
+            else if (ActionsRemaining > 0 && painters.Exists(p=>p.Alive && (!acted.Contains(p.Definition.Id) || p.SkillReady)))
             {
                 Phase = BattlePhase.Choose;
                 if (!Target.Alive) TargetIndex = enemies.FindIndex(e => e.Alive);
@@ -729,6 +800,7 @@ namespace ProjectDW.Combat
                 Defender.Health=Math.Max(0,Defender.Health-(damage-absorbed));
             }
             counterPending = parried && !Intent.Ranged;
+            if(ActingEnemy.Alive && !ActingEnemy.Stopped && Intent.CleansesPaint)ActingEnemy.WashPaint(PaintWashAmount);
             if(ActingEnemy.BurnTurns>0 && ActingEnemy.Burn>0)
             { ActingEnemy.Health=Math.Max(0,ActingEnemy.Health-ActingEnemy.Burn); ActingEnemy.BurnTurns--; if(ActingEnemy.BurnTurns==0) ActingEnemy.Burn=0; }
             if(!ActingEnemy.Alive) counterPending=false;
@@ -753,7 +825,7 @@ namespace ProjectDW.Combat
             {
                 int next = enemies.FindIndex(enemyCursor + 1, e => e.Alive);
                 if (next >= 0) { enemyCursor = next; PickDefender(); enemyActionApplied = false; return true; }
-                Turn++; BattleTurn++; acted.Clear();
+                Turn++; BattleTurn++; acted.Clear();actionsSpent=0;
                 foreach(var painter in painters) painter.Shield=0;
                 foreach (var enemy in enemies) { enemy.Stopped = false; enemy.DamageReduction=0; }
                 PrepareRegionalTraits();
@@ -792,7 +864,7 @@ namespace ProjectDW.Combat
             }
             Turn = 0;
             PrepareRegionalTraits();
-            TargetIndex = 0; enemyCursor = 0; DefenderIndex=0; acted.Clear();
+            TargetIndex = 0; enemyCursor = 0; DefenderIndex=0; acted.Clear();actionsSpent=0;
             foreach(var painter in painters) painter.Shield=0;
             enemyActionApplied = false;
             counterPending = false;
@@ -809,13 +881,13 @@ namespace ProjectDW.Combat
         public bool Wait()
         {
             if(Phase != BattlePhase.Choose || selected.Count != 1 || !CanAct(SelectedPainterIndex)) return false;
-            acted.Add(SelectedPainter.Definition.Id); selected.Clear(); SelectedPainterIndex=-1; Phase=BattlePhase.Resolving; return true;
+            actionsSpent++;acted.Add(SelectedPainter.Definition.Id); selected.Clear(); SelectedPainterIndex=-1; Phase=BattlePhase.Resolving; return true;
         }
         void BeginEnemyPhase()
         { Phase=BattlePhase.Enemy; enemyCursor=enemies.FindIndex(e=>e.Alive); PickDefender(); enemyActionApplied=false; }
         public bool EndPlayerTurn()
         {
-            if(Phase!=BattlePhase.Choose || ActionsRemaining>0) return false;
+            if(Phase!=BattlePhase.Choose) return false;
             selected.Clear(); SelectedPainterIndex=-1; BeginEnemyPhase(); return true;
         }
         void PickDefender()

@@ -57,7 +57,7 @@ namespace ProjectDW.Presentation
             public readonly List<Color> Colors=new List<Color>(2048);
             public readonly List<Vector3> UVs=new List<Vector3>(2048);
             public readonly List<int> Triangles=new List<int>(4096);
-            public float Age,Life,Power;
+            public float Age,Life,Power,BurstLife,ResidualLife;
             public Color Color;
             public ImpactShape Shape;
             public int Seed;
@@ -147,6 +147,7 @@ namespace ProjectDW.Presentation
             foreach(var candidate in bursts) if(!candidate.Root.gameObject.activeSelf) {canvas=candidate;break;}
             if(canvas==null) canvas=bursts[next++%bursts.Length];
             canvas.Age=0; canvas.Life=shape==ImpactShape.Strike ? .34f : shape==ImpactShape.Spread ? .34f : shape==ImpactShape.Coat ? .46f : shape==ImpactShape.Skill ? .48f : shape==ImpactShape.Defeat ? .72f : .62f;
+            canvas.BurstLife=canvas.Life;canvas.ResidualLife=0;
             canvas.Shape=shape; canvas.Color=color; canvas.Power=power;
             canvas.Critical=false;canvas.Follow=null;canvas.HasMix=false;canvas.Pure=false;canvas.Density=canvas.Speed=1;lastEmitted=canvas;
             canvas.Seed=++serial;
@@ -161,6 +162,8 @@ namespace ProjectDW.Presentation
             Emit(shape,position,profile.Tint(color),power);
             var canvas=lastEmitted;canvas.HasMix=true;canvas.Pure=profile.Pure;canvas.Critical=critical;
             canvas.Density=profile.Density;canvas.Speed=profile.Speed;canvas.Life=profile.Life;
+            canvas.BurstLife=profile.Life;
+            if(Flowing(shape)){canvas.ResidualLife=.75f+.45f*profile.Density;canvas.Life+=canvas.ResidualLife;}
             canvas.BaseShare=profile.BaseShare;canvas.Droplets=profile.Droplets;
             canvas.BaseTint=profile.Tint(Palette.PigmentColor(reaction.BaseColor));
             canvas.FinishTint=profile.Tint(Palette.PigmentColor(reaction.FinishColor));
@@ -310,9 +313,36 @@ namespace ProjectDW.Presentation
             }
         }
         static float Noise(int seed) => Mathf.Repeat(Mathf.Sin(seed*12.9898f+78.233f)*43758.55f,1);
+        static bool Flowing(ImpactShape shape)=>shape==ImpactShape.Wave || shape==ImpactShape.Flame || shape==ImpactShape.Scorch || shape==ImpactShape.Roots || shape==ImpactShape.Snare || shape==ImpactShape.Bloom || shape==ImpactShape.Drain || shape==ImpactShape.Pierce || shape==ImpactShape.Charge;
+        void DrawResidual(Canvas c)
+        {
+            float release=c.BurstLife+c.ResidualLife*.18f;
+            float fade=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(release,c.Life,c.Age));
+            int strands=c.Pure ? 5 : 3;
+            for(int i=0;i<strands;i++)
+            {
+                float start=.10f+i*.045f;if(c.Age<start)continue;
+                float age=Mathf.Clamp01((c.Age-start)/(c.Life-start));
+                float spread=(i-(strands-1)*.5f)*.13f;
+                var tint=c.Pure || i<Mathf.RoundToInt(strands*c.BaseShare) ? c.BaseTint : c.FinishTint;
+                for(int s=0;s<3;s++)
+                {
+                    float flow=Mathf.Max(0,age-s*.075f);Vector2 p;float angle;
+                    if(c.Shape==ImpactShape.Flame || c.Shape==ImpactShape.Scorch){p=new Vector2(spread+Mathf.Sin(flow*4+i)*.08f,.1f+flow*1.45f);angle=5+spread*25;}
+                    else if(c.Shape==ImpactShape.Wave || c.Shape==ImpactShape.Pierce){p=new Vector2(.2f+flow*1.45f,spread-flow*flow*.45f);angle=80+flow*18;}
+                    else if(c.Shape==ImpactShape.Drain || c.Shape==ImpactShape.Charge || c.Shape==ImpactShape.Bloom){float a=i*2.4f+flow*2;p=new Vector2(Mathf.Cos(a),Mathf.Sin(a))*(.65f-flow*.45f)+Vector2.up*(flow*.28f);angle=a*Mathf.Rad2Deg;}
+                    else {p=new Vector2(spread+Mathf.Sin(flow*3+i)*.08f,-.12f-flow*.7f);angle=spread*25;}
+                    float width=(.075f+.035f*c.Density)*(1-age*.65f),length=.30f+.28f*(1-age);
+                    var color=Palette.Alpha(tint,fade*(.68f-s*.15f)*Mathf.SmoothStep(0,1,Mathf.Clamp01((c.Age-start)/.12f)));
+                    c.Stamp(p*c.Power,new Vector2(width,length)*c.Power,angle,8+i%4,color);
+                }
+            }
+        }
         void Draw(Canvas c)
         {
-            c.Clear();float t=Mathf.Clamp01(c.Age/c.Life),size=c.Power;
+            c.Clear();bool residual=c.HasMix && c.ResidualLife>0;
+            if(residual && c.Age>=c.BurstLife){DrawResidual(c);c.Upload();return;}
+            float t=Mathf.Clamp01(c.Age/(residual ? c.BurstLife : c.Life)),size=c.Power;
             float pop=1-Mathf.Pow(1-Mathf.Clamp01(t*5*c.Speed),3),fade=Mathf.Pow(1-t,1.65f);
             Color color=Palette.Alpha(c.Color,fade),light=Palette.Alpha(Color.Lerp(c.Color,Palette.Paper,.18f),fade*.8f);
             int seed=c.Seed*97;float tilt=-22+Noise(seed)*44;
@@ -454,6 +484,7 @@ namespace ProjectDW.Presentation
                     Stamp(d*(.2f+pop*.85f),new Vector2(.25f,.55f)*(1-t*.6f),a*Mathf.Rad2Deg-90,8+(seed+i)%4,Palette.Alpha(Color.Lerp(c.Color,Palette.Paper,.4f),fade*.9f));
                 }
             }
+            if(residual)DrawResidual(c);
             c.Upload();
         }
         static void Restore(Recoil recoil)

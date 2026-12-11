@@ -1,0 +1,2 @@
+error: COMPILATION_ERROR: Compilation Failed: 1 error(s)
+error: line 82, col 31: error CS0136: A local or parameter named 'before' cannot be declared in this scope because that name is used in an enclosing local scope to define a local or parameter

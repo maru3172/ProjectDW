@@ -1,0 +1,106 @@
+diff --git a/Assets/ProjectDW/Scripts/Presentation/BattleStage.cs b/Assets/ProjectDW/Scripts/Presentation/BattleStage.cs
+index 34089c1..003d7e3 100644
+--- a/Assets/ProjectDW/Scripts/Presentation/BattleStage.cs
++++ b/Assets/ProjectDW/Scripts/Presentation/BattleStage.cs
+@@ -1012,6 +1012,11 @@ public void ShowEnemyArmorBreak(int index)
+             if(index<0 || index>=enemyRoots.Count) return;
+             feedback?.Emit(ImpactShape.Shatter,enemyRoots[index].TransformPoint(PaintCenter)+Vector3.back*.55f,ParryColor,1.05f);
+         }
++        public void ShowPaintWash(int index)
++        {
++            if(index<0 || index>=enemyRoots.Count)return;
++            feedback?.Emit(ImpactShape.Coat,enemyRoots[index].TransformPoint(PaintCenter)+Vector3.back*.55f,Palette.Paper,.48f);
++        }
+         public void ShowBurnHit(int index,int damage)
+         {
+             if(damage<=0 || index<0 || index>=enemyRoots.Count) return;
+@@ -1333,8 +1338,10 @@ void Update()
+                 feedback.Tick(Time.unscaledDeltaTime);
+             }
+         }
+-        public void BeginPlayerSwing(Pigment leadColor, EnemyIntent intent,int painterIndex=-1)
++        bool skillSwing;
++        public void BeginPlayerSwing(Pigment leadColor, EnemyIntent intent,int painterIndex=-1,bool skill=false)
+         {
++            skillSwing=skill;
+             attacker = painterIndex>=0 ? painterIndex : encounter?.DefenderIndex ?? 0;
+             if(attacker>=0 && attacker<brushes.Count)brushes[attacker].localPosition=HeldBrush;
+             if (cueSpark) cueSpark.sharedMaterial = Mat(Palette.Gold);
+@@ -1350,39 +1357,60 @@ public void PosePlayerSwing(double elapsed, bool awaitingInput)
+             float approach = Mathf.SmoothStep(0, 1, Mathf.Clamp01((float)(elapsed / .56)));
+             float windup = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.30f, .68f, (float)elapsed));
+             float swing = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.68f, (float)CombatModel.TargetSeconds, (float)elapsed));
++            var motion=encounter!=null && attacker>=0 ? encounter.Painters[attacker].Definition.AttackMotion : PainterAttackMotion.Heavy;
+             hero.localPosition = Vector3.Lerp(homes[attacker], enemyHome + new Vector3(-1.55f, 0, -.60f), approach);
+             hero.localPosition += Vector3.forward*(Mathf.Sin(approach*Mathf.PI)*.50f);
+             hero.localPosition += Vector3.up * (Mathf.Sin(approach * Mathf.PI) * .16f);
+-            brush.localRotation = Quaternion.Euler(0, 0, 48 * windup - 93 * swing);
++            float arc=motion==PainterAttackMotion.Heavy ? 82 : motion==PainterAttackMotion.Sweep ? 68 : motion==PainterAttackMotion.Rapid ? 40 : 54;
++            if(motion==PainterAttackMotion.Heavy)hero.localPosition+=Vector3.up*(.15f*windup*(1-swing));
++            if(motion==PainterAttackMotion.Cross || motion==PainterAttackMotion.Sweep)hero.localPosition+=Vector3.forward*(Mathf.Sin(swing*Mathf.PI)*.18f);
++            arc*=skillSwing ? 1.12f : 1;
++            brush.localRotation=Quaternion.Euler(motion==PainterAttackMotion.Thrust ? -24*swing : 0,motion==PainterAttackMotion.Sweep ? -45+90*swing : motion==PainterAttackMotion.Cross ? -28+56*swing : 0,arc*windup-(motion==PainterAttackMotion.Thrust ? 72 : 105)*swing);
+             if (!impactCue) return;
+             impactCue.position = brush.TransformPoint(new Vector3(.45f, 1.10f, -.28f));
+             impactCue.gameObject.SetActive(awaitingInput && elapsed >= CombatModel.TargetSeconds - CombatModel.GoodWindow);
+         }
+ 
+-        public IEnumerator FinishPlayerSwing(TurnResult result,Action onContact=null)
++        public IEnumerator FinishPlayerSwing(TurnResult result,Action onContact=null,Func<int,int,bool> onStrikePart=null)
+         {
+             if (!world || !enemy) yield break;
+             if (impactCue) impactCue.gameObject.SetActive(false);
+             var brush = attacker >= 0 ? brushes[attacker] : null;
+             var brushTip = brush ? brush.TransformPoint(new Vector3(.45f, 1.1f, 0)) : world.TransformPoint(enemyHome + Vector3.left * 2);
+             ClearStroke();
+-            onContact?.Invoke();
++            int hits=onStrikePart!=null && result.Source!=AttackSource.Counter && result.ActorIndex>=0 ? encounter.Painters[result.ActorIndex].Definition.AttackHits : 1;
++            var motion=result.ActorIndex>=0 ? encounter.Painters[result.ActorIndex].Definition.AttackMotion : PainterAttackMotion.Heavy;
++            bool InvokeSingleContact(){onContact?.Invoke();return encounter==null || encounter.Enemies[result.TargetIndex].Alive;}
++            for(int part=0;part<hits;part++)
++            {
++                if(part>0)
++                {
++                    var grip=brush ? brush.localRotation : Quaternion.identity;
++                    yield return Animate(motion==PainterAttackMotion.Rapid ? .075f : .12f,t=>
++                    {
++                        float side=part%2==0 ? 1 : -1;
++                        if(brush)brush.localRotation=Quaternion.Slerp(grip,Quaternion.Euler(motion==PainterAttackMotion.Thrust ? -25 : 0,side*(motion==PainterAttackMotion.Sweep ? 65 : 25),side*55),Mathf.SmoothStep(0,1,t));
++                        if(attacker>=0)heroes[attacker].localPosition=enemyHome+new Vector3(-1.55f,.04f*Mathf.Sin(t*Mathf.PI),-.60f+side*(motion==PainterAttackMotion.Cross ? .22f : .09f)*Mathf.Sin(t*Mathf.PI));
++                    });
++                }
++            bool alive=onStrikePart!=null ? onStrikePart(part,hits) : InvokeSingleContact();
+             float floorPower=result.Source==AttackSource.Counter ? .16f : result.Source==AttackSource.Skill ? .70f : result.Strength==PaintStrength.Weak ? .28f : .42f;
+-            StampFloorPaint(enemyHome,Palette.PigmentColor(result.Actor),floorPower*(result.Critical ? 1.18f : 1));
++            if(result.IncomingPercent>0)StampFloorPaint(enemyHome,Palette.PigmentColor(result.Actor),floorPower*(result.Critical ? 1.18f : 1));
+             bool skill=result.Source==AttackSource.Skill;
+             bool counter=result.Source==AttackSource.Counter;
+             var shape=skill ? ImpactShape.Skill : counter ? ImpactShape.Counter : ImpactShape.Strike;
+-            float impact=(skill ? 1.22f : .85f)*(result.Critical ? 1.32f : 1);
++            float impact=(skill ? 1.22f : .85f)*(result.Critical ? 1.32f : 1)*(hits==1 ? 1.15f : part==hits-1 ? 1 : .68f);
+             lastHitColors[result.TargetIndex]=Palette.PigmentColor(result.Actor);
+             if(encounter!=null && !encounter.Enemies[result.TargetIndex].Alive) impact*=1.16f;
+-            if(result.Critical)feedback?.EmitCritical(shape,enemy.TransformPoint(PaintCenter)+Vector3.back*.55f,Palette.PigmentColor(result.Actor),impact);
++            if(result.Critical && (part==hits-1 || !alive))feedback?.EmitCritical(shape,enemy.TransformPoint(PaintCenter)+Vector3.back*.55f,Palette.PigmentColor(result.Actor),impact);
+             else feedback?.Emit(shape,enemy.TransformPoint(PaintCenter)+Vector3.back*.55f,Palette.PigmentColor(result.Actor),impact);
+             feedback?.KickAs(EnemyArt(enemy),impact,1,result.Critical ? ImpactMotion.Critical : counter ? ImpactMotion.Counter : ImpactMotion.Hit);
++            if(result.Stopped || result.BrokeGuard)feedback?.Emit(ImpactShape.Snare,enemy.TransformPoint(PaintCenter)+Vector3.back*.6f,Palette.PigmentColor(result.Actor),.65f);
+             BeginEffectDefeat(enemy);
+             // A short local contact hold gives a successful brush strike weight without freezing the game.
+-            float hold=result.Critical ? .065f : counter ? .04f : result.Grade==TimingGrade.Good ? .025f : 0;
++            float hold=result.Critical ? (part==hits-1 ? .065f : .028f) : counter ? .04f : result.Grade==TimingGrade.Good ? .025f : 0;
+             if(hold>0)yield return Animate(hold,t=>{});
+-            yield return Animate(result.Critical ? .19f : .16f, t =>
++            yield return Animate(part<hits-1 && alive ? .075f : result.Critical ? .19f : .16f, t =>
+             {
+                 if (brush) brush.localRotation = Quaternion.Euler(0, 0, -45 - (result.Critical ? 36 : counter ? 28 : 19) * Mathf.SmoothStep(0, 1, t));
+                 if(!IsDefeatedBody(enemy))
+@@ -1391,6 +1419,8 @@ public IEnumerator FinishPlayerSwing(TurnResult result,Action onContact=null)
+                     if(counter)enemy.localPosition+=Vector3.up*(.12f*Mathf.Sin(t*Mathf.PI));
+                 }
+             });
++                if(!alive)break;
++            }
+             ClearStroke();
+             if (attacker >= 0 && heroes[attacker] && brush)
+             {

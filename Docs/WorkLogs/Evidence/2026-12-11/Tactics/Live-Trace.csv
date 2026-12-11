@@ -1,0 +1,5 @@
+case,frame,phase,actions,selected,health,paint
+basic-contact,27417,Resolving,2,-1,488,40
+skill-contact,27447,Resolving,1,-1,464,85
+third-contact,27470,Resolving,0,-1,440,130
+next-turn,27936,Choose,3,-1,418,30

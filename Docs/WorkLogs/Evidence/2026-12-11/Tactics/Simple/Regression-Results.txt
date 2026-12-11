@@ -1,0 +1,8 @@
+brush: PASS: 437 brush counterplay assertions; 54 style/grade/skill/target forecasts, guardian order changes next-turn HP, wash branches leave 5/20/15 percent, actual defense/paint/charge consequences.
+tactics: PASS: 1351 shared-action tactics assertions; three-action budget, skill fifty cost, free counters, invalid/cancel/early-end, 108 forecast states across 18 painters and 3 maps, stable seeded telegraphs (20 schedules).
+model: PASS: 2866 assertions; four independent slots, 18 passives, seven native pigments, 21 ratios, charge/skills, saturation, spread/chains, counters, 15 expeditions and retries.
+delivery: PASS: 2140 impact delivery assertions across 68 scenarios; no early HP/support, independent recipients, idempotent contacts, exact final rules, lethal chains.
+regional: PASS: 187 regional assertions; telegraphed one-shot counters, delivered state, shield spill, death/retry, periodic stance, frost timing, bell priority, three bosses.
+skills: PASS: 581 independent skill assertions; 18 painters before/after normal actions, fifty cost with charge effects, repeated use, insufficient/dead/enemy rejection, last-action opportunity, end turn and lethal completion.
+concentration: PASS: 1637 concentration feedback assertions across 21 blends and 7 pure pigments; ratio, output, pure emphasis, bounds and support.
+trails: PASS: 195 health trail assertions; hold, smooth convergence, retargeting, healing, pause, reset and frame-rate independence.

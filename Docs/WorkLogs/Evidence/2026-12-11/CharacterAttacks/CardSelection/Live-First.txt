@@ -1,0 +1,1 @@
+PASS: 24 selected-card checks; ordinary/ready/spent-basic,exactly one mark,priority colours,pop/free selection,pause,nonoverlap,no new controls,text bounds and enemy-turn clearing.

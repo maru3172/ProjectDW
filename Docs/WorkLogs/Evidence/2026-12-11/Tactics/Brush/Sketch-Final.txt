@@ -1,0 +1,1 @@
+PASS: 32 brush sketch assertions; optional palette, arbitrary order, real drag/drop and restored raycasts, changed blend forecast, free edits and reservations, one-stroke execution, post-hit replanning, explicit targets, dead-target rejection and grid/sketch text bounds.

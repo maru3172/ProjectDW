@@ -1,0 +1,6 @@
+error: RUNTIME_EXCEPTION: Runtime Error. InvalidOperationException: select individual party slot
+  at ProjectDW.Editor.CombatModelTests+<>c__DisplayClass0_0.<RunAll>g__Check|0 (System.Boolean condition, System.String name) [0x0001a] in C:\Users\maru3\ProjectDW\Assets\ProjectDW\Editor\CombatModelTests.cs:20 
+  at ProjectDW.Editor.CombatModelTests+<>c__DisplayClass0_0.<RunAll>g__Hit|5 (ProjectDW.Combat.CombatModel m, System.Int32 slot, ProjectDW.Combat.TimingGrade grade, ProjectDW.Combat.AttackSource source) [0x00000] in C:\Users\maru3\ProjectDW\Assets\ProjectDW\Editor\CombatModelTests.cs:32 
+  at ProjectDW.Editor.CombatModelTests.RunAll () [0x01f21] in C:\Users\maru3\ProjectDW\Assets\ProjectDW\Editor\CombatModelTests.cs:192 
+  at Script+<<Initialize>>d__0.MoveNext () [0x00007] in eval.cs:1 
+  at Unity.Pipeline.Compilation.EvalCodeCompiler.Run (Unity.Pipeline.Compilation.CompilationResult compilation, System.Boolean dryRun, System.Diagnostics.Stopwatch stopwatch, Unity.Pipeline.Telemetry.EvalAnalyticsDetails details) [0x00117] in .\Library\PackageCache\com.unity.pipeline@c0af79690db1\Runtime\Compilation\EvalCodeCompiler.cs:129 

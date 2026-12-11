@@ -1,0 +1,4 @@
+error: RUNTIME_EXCEPTION: Runtime Error. Exception: contact applies coating damage and paint together
+  at Script.Check (System.Boolean ok, System.String text) [0x0001e] in eval.cs:18 
+  at Script+<<Initialize>>d__0.MoveNext () [0x01edd] in eval.cs:84 
+  at Unity.Pipeline.Compilation.EvalCodeCompiler.Run (Unity.Pipeline.Compilation.CompilationResult compilation, System.Boolean dryRun, System.Diagnostics.Stopwatch stopwatch, Unity.Pipeline.Telemetry.EvalAnalyticsDetails details) [0x00117] in .\Library\PackageCache\com.unity.pipeline@c0af79690db1\Runtime\Compilation\EvalCodeCompiler.cs:129 

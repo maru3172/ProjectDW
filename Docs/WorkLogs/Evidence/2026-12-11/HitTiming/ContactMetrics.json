@@ -1,0 +1,12 @@
+{
+  "contactSamples": 21,
+  "minAimDot": 0.99999994,
+  "maxAimDot": 1.00000012,
+  "tipGapWorldUnitsRange": [
+    0.0256470349,
+    0.306677222
+  ],
+  "allCharacterFollowupInputs": 39,
+  "perfectInputs": 39,
+  "interpretation": "Single live diagnostic run; geometric/functional evidence, no user experience or performance improvement claim."
+}

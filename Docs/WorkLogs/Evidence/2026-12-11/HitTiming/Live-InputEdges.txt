@@ -1,0 +1,1 @@
+PASS: 45 live input edge/contact checks; five first-hit profiles,per-hit early/late/missing/duplicate input,pause,last shared action,skill cost and blade contact alignment.

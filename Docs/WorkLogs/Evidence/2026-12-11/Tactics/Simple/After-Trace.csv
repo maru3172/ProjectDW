@@ -1,0 +1,9 @@
+case,contactFrame,hp,deathAtContact,activeAtContact,bodyActive,deathFrame,delayFrames
+R1-Basic-Good,8047,0,True,1,True,8047,0
+R1-Basic-Perfect,8160,0,True,1,True,8160,0
+R1-Skill-Good,8340,0,True,1,True,8340,0
+R1-Skill-Perfect,8441,0,True,1,True,8441,0
+R3-Basic-Good,8557,0,True,1,True,8557,0
+R3-Basic-Perfect,8594,0,True,1,True,8594,0
+R3-Skill-Good,8623,0,True,1,True,8623,0
+R3-Skill-Perfect,8649,0,True,1,True,8649,0

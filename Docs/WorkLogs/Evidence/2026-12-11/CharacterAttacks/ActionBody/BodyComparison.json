@@ -1,0 +1,75 @@
+{
+  "definition": "same profile at frozen .65 to .90 seconds; quaternion normalized; feet width is doll-local X distance at contact; one sample per profile per version",
+  "results": [
+    {
+      "id": 0,
+      "motion": "Heavy",
+      "before": {
+        "bodyDegrees": 0,
+        "gripTravel": 0,
+        "feetLocalX": 0.34
+      },
+      "after": {
+        "bodyDegrees": 11.911430682550126,
+        "gripTravel": 0.6202687012931615,
+        "feetLocalX": 0.51612395
+      }
+    },
+    {
+      "id": 1,
+      "motion": "Sweep",
+      "before": {
+        "bodyDegrees": 0,
+        "gripTravel": 0,
+        "feetLocalX": 0.34
+      },
+      "after": {
+        "bodyDegrees": 22.89442205152327,
+        "gripTravel": 0.5355353863663967,
+        "feetLocalX": 0.506701231
+      }
+    },
+    {
+      "id": 2,
+      "motion": "Rapid",
+      "before": {
+        "bodyDegrees": 0,
+        "gripTravel": 0,
+        "feetLocalX": 0.34
+      },
+      "after": {
+        "bodyDegrees": 4.464572176763528,
+        "gripTravel": 0.30700148941876887,
+        "feetLocalX": 0.519505
+      }
+    },
+    {
+      "id": 3,
+      "motion": "Cross",
+      "before": {
+        "bodyDegrees": 0,
+        "gripTravel": 0,
+        "feetLocalX": 0.34
+      },
+      "after": {
+        "bodyDegrees": 9.19026218870206,
+        "gripTravel": 0.42591764194112197,
+        "feetLocalX": 0.515183449
+      }
+    },
+    {
+      "id": 8,
+      "motion": "Thrust",
+      "before": {
+        "bodyDegrees": 0,
+        "gripTravel": 0,
+        "feetLocalX": 0.34
+      },
+      "after": {
+        "bodyDegrees": 10.964573417503592,
+        "gripTravel": 0.4795991264786327,
+        "feetLocalX": 0.5135979
+      }
+    }
+  ]
+}

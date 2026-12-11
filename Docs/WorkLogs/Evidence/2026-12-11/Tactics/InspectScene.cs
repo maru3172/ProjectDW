@@ -1,0 +1,20 @@
+using System;
+using System.Linq;
+using System.Reflection;
+using System.Threading.Tasks;
+using UnityEngine;
+using UnityEngine.UI;
+using TMPro;
+using ProjectDW.Combat;
+using ProjectDW.UI;
+CombatController c=null;double timeout=UnityEditor.EditorApplication.timeSinceStartup+18;
+while(!(c=UnityEngine.Object.FindAnyObjectByType<CombatController>())){var f=UnityEngine.Object.FindAnyObjectByType<FormationScreen>();if(f)f.EnterBattle();if(UnityEditor.EditorApplication.timeSinceStartup>timeout)throw new Exception("startup timeout");await Task.Delay(16);}
+int frame=Time.frameCount;await Task.Delay(100);if(frame==Time.frameCount)throw new Exception("No real frames");
+var h=UnityEngine.Object.FindAnyObjectByType<BattleHud>();var flags=BindingFlags.Instance|BindingFlags.NonPublic;
+c.Model.GetType().GetProperty("Phase").SetValue(c.Model,BattlePhase.Setup);c.Model.GetType().GetMethod("ResetHealth",flags).Invoke(c.Model,null);c.Model.GetType().GetProperty("Phase").SetValue(c.Model,BattlePhase.Choose);c.Stage.SetEncounter(c.Model);
+c.Model.Target.GetType().GetMethod("SetPaintLayers",flags).Invoke(c.Model.Target,new object[]{new[]{new PaintLayer(Pigment.Blue,40),new PaintLayer(Pigment.Red,30)}});c.GetType().GetMethod("Refresh",flags).Invoke(c,null);Canvas.ForceUpdateCanvases();
+var labels=(TMP_Text[])h.GetType().GetField("chargeLabels",flags).GetValue(h);
+var bounds=labels.Select(t=>new {text=t.text,height=t.rectTransform.rect.height,needed=t.GetPreferredValues(t.text,t.rectTransform.rect.width,Mathf.Infinity).y,fontSize=t.fontSize}).ToArray();
+var defaults=UnityEngine.Object.FindObjectsByType<Renderer>().SelectMany(r=>r.sharedMaterials).Where(m=>m && m.name=="Default-Material").Select(m=>m.name).ToArray();
+if(defaults.Length!=0 || bounds.Any(b=>b.needed>b.height+.5f))throw new Exception("Default material or forecast text clipping");
+return new {defaultMaterials=defaults,forecastBounds=bounds,shield=ColorUtility.ToHtmlStringRGB(ProjectDW.Presentation.Palette.Shield),skill=ColorUtility.ToHtmlStringRGB(ProjectDW.Presentation.Palette.SkillResource),cameraFov=c.Stage.StageCamera.fieldOfView};

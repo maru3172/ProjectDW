@@ -1,0 +1,3 @@
+System.Exception: contact applies coating damage and paint together
+  at Script.Check (System.Boolean ok, System.String text) [0x0001e] in eval.cs:18 
+  at Script+<<Initialize>>d__0.MoveNext () [0x004d5] in eval.cs:39 

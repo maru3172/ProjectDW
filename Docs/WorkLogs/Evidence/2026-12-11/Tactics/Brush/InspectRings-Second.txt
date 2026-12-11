@@ -1,0 +1,9 @@
+floorPaint=System.Collections.Generic.List`1[ProjectDW.Presentation.BattleStage+FloorPaint]
+coverLinks=System.Collections.Generic.List`1[UnityEngine.Transform]
+heroes=NULL
+stackPreviews=NULL
+painterHealthRings=NULL
+painterHealthArcs=NULL
+painterSelections=NULL
+painterHealthMeshes=NULL
+painterDamageRings=NULL

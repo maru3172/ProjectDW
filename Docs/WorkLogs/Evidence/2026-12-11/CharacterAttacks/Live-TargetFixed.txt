@@ -1,0 +1,1 @@
+PASS: 295 live character attack checks; all18 basic/skills, 1/2/3 real contacts, five windups, same-frame HP/paint, conserved totals/support, early death cancellation,100-before-burst and seven visible controls.

@@ -1,0 +1,1 @@
+Captured actual contact poses: Sweep2, Rapid3, Cross2, Thrust3; left-to-right contact order; diagnostic crop only, no game assets modified.

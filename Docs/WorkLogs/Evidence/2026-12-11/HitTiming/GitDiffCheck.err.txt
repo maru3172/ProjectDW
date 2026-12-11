@@ -1,0 +1,14 @@
+warning: in the working copy of 'Assets/ProjectDW/Editor/CombatImpactPlaybackTests.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Assets/ProjectDW/Editor/CombatModelTests.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Assets/ProjectDW/Editor/PlayerTurnSkillTests.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Assets/ProjectDW/Scripts/Combat/CombatController.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Assets/ProjectDW/Scripts/Combat/CombatImpactPlayback.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Assets/ProjectDW/Scripts/Combat/CombatModel.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Assets/ProjectDW/Scripts/Combat/Expedition.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Assets/ProjectDW/Scripts/Combat/PainterRoster.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Assets/ProjectDW/Scripts/Presentation/BattleStage.Spatial.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Assets/ProjectDW/Scripts/Presentation/BattleStage.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Assets/ProjectDW/Scripts/Presentation/CombatFeedback.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Assets/ProjectDW/Scripts/UI/BattleHud.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Docs/WorkLogs/Architecture.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Docs/WorkLogs/README.md', LF will be replaced by CRLF the next time Git touches it

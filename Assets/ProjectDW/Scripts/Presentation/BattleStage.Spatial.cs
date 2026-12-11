@@ -19,12 +19,14 @@ namespace ProjectDW.Presentation
             public Color Color;
         }
         readonly List<FloorPaint> floorPaint=new List<FloorPaint>(6);
+        readonly List<Transform> coverLinks=new List<Transform>(3);
+        MaterialPropertyBlock coverBlock;
         int nextFloorPaint;
         bool spatialCameraReady;
         static readonly Vector3 SpatialFocus=new Vector3(.05f,.72f,.35f);
 
         void ResetSpatialStage()
-        {floorPaint.Clear();nextFloorPaint=0;spatialCameraReady=false;}
+        {floorPaint.Clear();coverLinks.Clear();nextFloorPaint=0;spatialCameraReady=false;}
 
         // Compose the existing Cinemachine shot; the Brain remains the owner of the output camera.
         public void UpdateSpatialCamera(CinemachineCamera rig,CombatModel model,bool immediate=false)
@@ -47,6 +49,7 @@ namespace ProjectDW.Presentation
 
         void BuildSpatialStage()
         {
+            coverBlock=new MaterialPropertyBlock();
             bool snow=map==MapId.Snowfield,village=map==MapId.Village;
             Color ground=snow ? Palette.Hex("#B9CFDA") : village ? Palette.Hex("#877B87") : Palette.Ground;
             var surface=world.Find(snow ? "Snowfield" : village ? "Village square" : "Forest clearing");
@@ -88,6 +91,11 @@ namespace ProjectDW.Presentation
             var pool=Root("Floor paint pool",world,Vector3.zero);
             var floorMaterial=new Material(Resources.Load<Shader>("GroundPaint")) {name="Wet ground pigment",hideFlags=HideFlags.DontSave};
             floorMaterial.SetTexture("_MainTex",Resources.Load<Texture2D>("PaintImpactAtlas-wet-v2"));owned.Add(floorMaterial);
+            for(int i=0;i<3;i++)
+            {
+                var link=PaintStamp("Enemy cover link "+i,pool,Vector3.zero,Vector2.one,Palette.Paper,2);
+                link.GetComponent<MeshRenderer>().sharedMaterial=floorMaterial;link.gameObject.SetActive(false);coverLinks.Add(link);
+            }
             for(int i=0;i<6;i++)
             {
                 var root=Root("Ground paint "+i,pool,Vector3.zero);
@@ -145,12 +153,14 @@ namespace ProjectDW.Presentation
             {
                 int count=quiet ? 3 : paint.Power>=.7f ? 9 : paint.Power>=.4f ? 7 : 5;
                 if(i>=count){paint.Beads[i].gameObject.SetActive(false);paint.Stains[i+1].gameObject.SetActive(false);continue;}
-                float flight=.22f+paint.Power*.07f+i*.009f,t=Mathf.Clamp01(paint.Age/flight);
+                bool rear=!quiet && i%3==0;
+                float flight=.22f+paint.Power*.07f+i*.009f+(rear ? .12f : 0),t=Mathf.Clamp01(paint.Age/flight);
                 float a=i*2.4f+paint.Seed*.31f;
                 float radius=((quiet ? .35f : .65f)+paint.Power*1.3f)*(.55f+.45f*Mathf.Repeat(i*.618f+paint.Seed*.173f,1));
-                var landing=new Vector3(Mathf.Cos(a)*radius,0,Mathf.Sin(a)*radius*.85f);
+                var landing=new Vector3(Mathf.Cos(a)*radius,0,Mathf.Sin(a)*radius*(quiet ? .85f : 1.35f));
+                if(rear)landing=new Vector3((i%2==0 ? -1 : 1)*radius*.72f,0,radius*(.95f+paint.Power*.35f));
                 var bead=paint.Beads[i];bead.gameObject.SetActive(t<1);
-                bead.localPosition=landing*(1-Mathf.Pow(1-t,3))+Vector3.up*((.3f+Mathf.Sin(t*Mathf.PI)*(.55f+paint.Power*.3f))*(1-t));
+                bead.localPosition=landing*(1-Mathf.Pow(1-t,3))+Vector3.up*((.3f+Mathf.Sin(t*Mathf.PI)*(.55f+paint.Power*.3f+(rear ? .45f+paint.Power*.45f : 0)))*(1-t));
                 if(stageCamera)
                 {
                     var direction=stageCamera.transform.InverseTransformDirection(landing+Vector3.up*(.5f-1.6f*t));
@@ -171,6 +181,17 @@ namespace ProjectDW.Presentation
         }
         void TickSpatialStage(float delta)
         {
+            for(int i=0;i<coverLinks.Count;i++)
+            {
+                int protector=encounter!=null && encounter.Phase==BattlePhase.Choose ? encounter.ProtectorIndex(i) : -1;
+                var link=coverLinks[i];link.gameObject.SetActive(protector>=0 && i<enemyRoots.Count);
+                if(!link.gameObject.activeSelf)continue;
+                var a=enemyRoots[i].localPosition;var b=enemyRoots[protector].localPosition;var d=b-a;
+                link.localPosition=(a+b)*.5f+Vector3.up*.021f;
+                link.localRotation=Quaternion.Euler(90,0,Mathf.Atan2(d.z,d.x)*Mathf.Rad2Deg);
+                link.localScale=new Vector3(Mathf.Max(.1f,d.magnitude-1.25f),.12f,1);
+                coverBlock.SetColor("_BaseColor",Palette.Alpha(Palette.Gold,.6f));link.GetComponent<MeshRenderer>().SetPropertyBlock(coverBlock);
+            }
             foreach(var paint in floorPaint)if(paint.Root && paint.Root.gameObject.activeSelf)
             {paint.Age+=delta;if(paint.Age>=(paint.Power<=.2f ? .8f : 1.9f)+paint.Power*.3f)paint.Root.gameObject.SetActive(false);else DrawFloorPaint(paint);}
             foreach(var actor in heroes)GroundShadow(actor);

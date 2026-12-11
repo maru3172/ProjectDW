@@ -1,0 +1,4 @@
+* -text whitespace=blank-at-eol,space-before-tab,cr-at-eol,-blank-at-eof
+*.err.txt -text whitespace=-blank-at-eol,space-before-tab,cr-at-eol,-blank-at-eof
+*.patch -text whitespace=-blank-at-eol,space-before-tab,cr-at-eol,-blank-at-eof
+*.txt -text whitespace=-blank-at-eol,space-before-tab,cr-at-eol,-blank-at-eof

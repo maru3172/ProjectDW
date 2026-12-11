@@ -1,0 +1,16 @@
+{
+  "success": true,
+  "command": "open",
+  "data": {
+    "projectPath": "C:\\Users\\maru3\\ProjectDW",
+    "editorVersion": "6000.6.10f1",
+    "editorPath": "C:\\Program Files\\Unity\\Hub\\Editor\\6000.6.10f1\\Editor\\Unity.exe",
+    "launchedPid": 6184,
+    "ready": {
+      "outcome": "ready",
+      "elapsedSeconds": 68
+    }
+  },
+  "errors": [],
+  "warnings": []
+}

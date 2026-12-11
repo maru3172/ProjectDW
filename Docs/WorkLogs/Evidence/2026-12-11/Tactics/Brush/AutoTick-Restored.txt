@@ -1,0 +1,3 @@
+enabled: false
+intervalMs: 16
+persisted: true

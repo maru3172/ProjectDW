@@ -21,14 +21,14 @@ namespace ProjectDW.Combat
             int beat=turn%3;
             switch(species)
             {
-                case EnemySpecies.MistSpitter:return new EnemyIntent("잉크 튀기기","원거리 안개 분사 · 막기",beat==2 ? 5 : 4,ranged:true);
+                case EnemySpecies.MistSpitter:return new EnemyIntent(beat==2 ? "물감 씻기" : "잉크 튀기기",beat==2 ? "물감25% 지우기" : "원거리 안개 분사 · 막기",beat==2 ? 5 : 4,ranged:true,cleansesPaint:beat==2);
                 case EnemySpecies.RootStump:return beat==0 ? new EnemyIntent("뿌리 웅크리기","껍질 방어 · 관통/색 폭발",0,guard:true) : new EnemyIntent("뿌리 내리찍기","근거리 뿌리 타격 · 패링",8);
                 case EnemySpecies.ThornHopper:return beat==1 ? new EnemyIntent("가시 세우기","가시 방어 · 관통/색 폭발",0,guard:true) : new EnemyIntent("가시 도약","근거리 도약 · 패링",beat==0 ? 7 : 5,charge:true);
-                case EnemySpecies.SnowMote:return new EnemyIntent("서리 분사","원거리 서리 방울 · 막기",beat==2 ? 5 : 4,ranged:true);
+                case EnemySpecies.SnowMote:return new EnemyIntent(beat==2 ? "서리 씻기" : "서리 분사",beat==2 ? "물감25% 지우기" : "원거리 서리 방울 · 막기",beat==2 ? 5 : 4,ranged:true,cleansesPaint:beat==2);
                 case EnemySpecies.FrostTurret:return beat==2 ? new EnemyIntent("빙정 재장전","얼음 포격 재장전 · 방어",0,guard:true) : new EnemyIntent("빙정 포격","원거리 빙정 포격 · 막기",6,ranged:true);
                 case EnemySpecies.IceRam:return beat==1 ? new EnemyIntent("뿔 얼리기","뿔 방어 · 관통/색 폭발",0,guard:true) : new EnemyIntent("얼음뿔 돌진","근거리 돌진 · 패링",beat==0 ? 7 : 9,charge:true);
                 case EnemySpecies.BellKeeper:return new EnemyIntent("경종 울리기","지원자의 원거리 종소리 · 막기",2,ranged:true);
-                case EnemySpecies.AlleySlinger:return new EnemyIntent("기왓장 투척","원거리 투척 · 막기",5,ranged:true);
+                case EnemySpecies.AlleySlinger:return new EnemyIntent(beat==2 ? "물감 털기" : "기왓장 투척",beat==2 ? "물감25% 지우기" : "원거리 투척 · 막기",5,ranged:true,cleansesPaint:beat==2);
                 case EnemySpecies.RoofRunner:return beat==2 ? new EnemyIntent("지붕 조각","원거리 지붕 파편 · 막기",4,ranged:true) : new EnemyIntent("골목 질주","근거리 질주 · 패링",beat==0 ? 7 : 5,charge:true);
                 default:bool charge=(turn+index)%3==1;return new EnemyIntent(charge ? "잉크 뛰어들기" : "잉크 튀기기",charge ? "근거리 7 피해 · 패링 / 반격" : "원거리 4 피해 · 막기",charge ? 7 : 4,charge:charge,ranged:!charge);
             }
@@ -104,6 +104,14 @@ namespace ProjectDW.Combat
             internal set { var color=Paint; paintLayers.Clear(); if(color.HasValue && value>0) paintLayers.Add(new PaintLayer(color.Value,value)); }
         }
         internal void SetPaintLayers(IEnumerable<PaintLayer> layers) { paintLayers.Clear(); paintLayers.AddRange(layers); }
+        internal void WashPaint(double amount)
+        {
+            for(int i=0;i<paintLayers.Count && amount>0;)
+            {
+                var layer=paintLayers[i];double take=Math.Min(amount,layer.Percent);amount-=take;
+                if(take>=layer.Percent)paintLayers.RemoveAt(i);else {paintLayers[i]=new PaintLayer(layer.Color,layer.Percent-take);i++;}
+            }
+        }
         internal void AddPaint(Pigment color,double percent)
         {
             if(percent<=0) return;

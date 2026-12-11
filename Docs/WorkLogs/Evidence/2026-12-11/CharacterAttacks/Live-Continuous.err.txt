@@ -1,0 +1,2 @@
+error: COMPILATION_ERROR: Compilation Failed: 1 error(s)
+error: line 48, col 67: error CS1503: Argument 1: cannot convert from '(int, double, int)' to '(int hp, double paint, int frame, Quaternion rotation)'

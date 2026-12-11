@@ -41,7 +41,7 @@ namespace ProjectDW.Editor
                 int start=turnCounter.BattleTurn;
                 string openingIntent=turnCounter.IsBossRound ? CombatModel.EnemyIntents[0].Name : "잉크 튀기기";
                 Check(turnCounter.Turn==0 && turnCounter.Intent.Name==openingIntent,"round-local enemy pattern still restarts");
-                for(int slot=0;slot<4;slot++)
+                for(int slot=0;slot<CombatModel.TurnActionLimit;slot++)
                 {
                     Check(turnCounter.SelectPainter(slot) && turnCounter.Wait(),"prepare completed player turn");
                     Finish(turnCounter);
@@ -73,7 +73,7 @@ namespace ProjectDW.Editor
             Check(setup.Party.Count==4 && setup.Palette.Count==4,"default four-painter team");
             Check(setup.SetParty(new[]{0,1,2,9}) && setup.StartBattle(),"same-color characters may be fielded together");
             var first=Hit(setup,0); Finish(setup);
-            Check(!setup.CanAct(0) && setup.CanAct(1) && setup.CanAct(2) && setup.ActionsRemaining==3,"same-color painters have independent action budgets");
+            Check(!setup.CanAct(0) && setup.CanAct(1) && setup.CanAct(2) && setup.ActionsRemaining==2,"same-color painters have independent action budgets");
             var second=Hit(setup,1); Check(second.ActorIndex==1 && second.Reaction==null && setup.Target.PaintPercent==60,"second red painter accumulates same target to sixty percent");
             Finish(setup); Check(!setup.SelectPainter(0) && setup.SelectPainter(2),"spent painter cannot act twice");
             Check(!setup.SetParty(new[]{0,3,6,9}) && !setup.SelectTarget(-1),"phase and target validation");
@@ -175,6 +175,7 @@ namespace ProjectDW.Editor
             Check(blueLayer.Reaction==null && multi.Target.PaintLayers.Select(l=>l.Color).SequenceEqual(new[]{Pigment.Red,Pigment.Blue}) && Near(multi.Target.PaintPercent,60),"two colors accumulate without an early burst");
             Hit(multi,1); Finish(multi);
             Check(Near(multi.Target.PaintPercent,90) && multi.Target.PaintLayers.Count==3,"three colors remain queued below one hundred");
+            while(multi.Phase==BattlePhase.Enemy) { Check(multi.ApplyEnemyAction(TimingGrade.Miss) && multi.CompleteResolution(),"carry the ninety-percent sequence into the next turn"); }
             Check(multi.SelectPainter(3),"choose white for chain preview");
             var forecast=multi.PreviewReactions();
             Check(forecast.Count==3 && Near(multi.Target.PaintPercent,90) && multi.Target.PaintLayers.Count==3,"preview lists all three steps without mutating paint");
@@ -183,12 +184,14 @@ namespace ProjectDW.Editor
             Check(sequence.Steps[0].Reaction.RemainingPaint.Select(l=>l.Color).SequenceEqual(new[]{Pigment.Blue,Pigment.Yellow,Pigment.White}) && sequence.Steps[1].Reaction.RemainingPaint.Select(l=>l.Color).SequenceEqual(new[]{Pigment.Yellow,Pigment.White}),"each detonation removes only the leading layer before the next pair");
             Check(sequence.ConsumedPercent==100 && Near(multi.Target.PaintPercent,20) && multi.Target.PaintLayers.Count==1 && multi.Target.Paint==Pigment.White,"one gauge consumed, exact incoming-color overflow starts next gauge");
             Check(sequence.Outgoing==(sequence.Contact?.Result.Outgoing ?? 0)+sequence.Steps.Sum(s=>s.Outgoing) && sequence.Steps.Select(s=>s.Reaction.ContributionPercent).SequenceEqual(new[]{60d,60d,40d}) && sequence.Steps[2].Shielded>0 && sequence.Healed>0,"each chained pair uses its original share of the consumed full gauge for damage, support and echoes");
-            Check(sequence.Contact!=null && sequence.Contact.Result.IncomingPercent==30 && sequence.Steps.All(s=>s.IncomingPercent==0) && multi.ActionsRemaining==0,"basic contact adds paint once and each later reaction spends no extra action");
+            Check(sequence.Contact!=null && sequence.Contact.Result.IncomingPercent==30 && sequence.Steps.All(s=>s.IncomingPercent==0) && multi.ActionsRemaining==2,"basic contact adds paint once and each later reaction spends no extra action");
             var triple=Fresh(2,5,7,11); Paint(triple,0,Pigment.Red,40); Hit(triple,2); Finish(triple); var twoBursts=Hit(triple,1);
             Check(twoBursts.Steps.Count==2 && twoBursts.Steps[0].Recipe==CombatModel.FindRecipe(Pigment.Red,Pigment.Blue) && twoBursts.Steps[1].Recipe==CombatModel.FindRecipe(Pigment.Blue,Pigment.Yellow) && triple.Target.PaintLayers.Count==0,"exact one hundred with three colors produces exactly RB then BY, with no final pure-color burst");
             var pureOverflow=Fresh(0,2,7,11); Paint(pureOverflow,0,Pigment.Red,90); var over=Hit(pureOverflow,1);
             Check(over.Reaction.IsPure && Near(pureOverflow.Target.PaintPercent,20) && pureOverflow.Target.Paint==Pigment.Red,"single-color burst also carries excess twenty percent forward");
-            var repeat=Fresh(0,2,7,11); Set(repeat.Target,"Health",190); Hit(repeat,0); Finish(repeat); Hit(repeat,2); Finish(repeat); Hit(repeat,1); Finish(repeat); var repeatChain=Hit(repeat,3);
+            var repeat=Fresh(0,2,7,11); Set(repeat.Target,"Health",190); Hit(repeat,0); Finish(repeat); Hit(repeat,2); Finish(repeat); Hit(repeat,1); Finish(repeat);
+            while(repeat.Phase==BattlePhase.Enemy)Check(repeat.ApplyEnemyAction(TimingGrade.Miss) && repeat.CompleteResolution(),"carry repeated-color layers through the shared-action boundary");
+            var repeatChain=Hit(repeat,3);
             Check(repeatChain.Steps.Count==3 && repeatChain.Steps[0].Reaction.BaseColor==Pigment.Red && repeatChain.Steps[1].Reaction.BaseColor==Pigment.Blue && repeatChain.Steps[1].Reaction.FinishColor==Pigment.Red,"same color separated by another color retains its place in the queue");
             foreach(Pigment color in Enum.GetValues(typeof(Pigment)))
             {
@@ -219,7 +222,7 @@ namespace ProjectDW.Editor
             foreach(int shield in new[]{0,3,50}) foreach(var defense in new[]{TimingGrade.Miss,TimingGrade.Perfect})
             {
                 var ward=Fresh();
-                for(int i=0;i<4;i++) { ward.SelectPainter(i); ward.Wait(); ward.CompletePlayerAction(); }
+                for(int i=0;i<CombatModel.TurnActionLimit;i++) { ward.SelectPainter(i); ward.Wait(); ward.CompletePlayerAction(); }
                 var recipient=ward.Defender; Set(recipient,"Shield",shield);
                 int hp=recipient.Health,raw=ward.IncomingBeforeShield;
                 Check(raw>0 && ward.CanDefend,"shielded hits retain the defense opportunity");
@@ -259,7 +262,7 @@ namespace ProjectDW.Editor
             Check(loss.Phase==BattlePhase.Lost,"all-four-painter defeat reaches loss");
             return $"PASS: {passed} assertions; four independent slots, 18 passives, seven native pigments, 21 ratios, charge/skills, saturation, spread/chains, counters, 15 expeditions and retries.";
         }
-        public static async Task<string> PlayThrough()
+        public static async Task<string> PlayThrough(Action<CombatController> onVictory=null)
         {
             if(!EditorApplication.isPlaying) throw new InvalidOperationException("Play Mode required.");
             async Task Until(Func<bool> condition,string label,double timeout=12)
@@ -267,7 +270,7 @@ namespace ProjectDW.Editor
                 double end=EditorApplication.timeSinceStartup+timeout;
                 while(!condition()) { if(EditorApplication.timeSinceStartup>end) throw new InvalidOperationException(label); await Task.Delay(8); }
             }
-            int attacks=0, ranged=0, melee=0;
+            int attacks=0, ranged=0, melee=0,comboInputs=0;
             foreach(var map in Expeditions.Maps)
             {
                 var formation=UnityEngine.Object.FindAnyObjectByType<FormationScreen>();
@@ -299,11 +302,12 @@ namespace ProjectDW.Editor
                         if(Math.Abs(c.TimingElapsed-frozen)>.005) throw new InvalidOperationException("Pause changed timing.");
                         c.SetPaused(false);
                     }
-                    await Until(()=>c.TimingElapsed>=CombatModel.TargetSeconds-.025,"attack timing"); c.Proceed(); attacks++;
+                    await Until(()=>c.AttackElapsed>=c.AttackTargetSeconds-.025,"attack timing"); c.Proceed(); attacks++;
                     double animationDeadline=EditorApplication.timeSinceStartup+16;
                     while(model.Phase==BattlePhase.Timing || model.Phase==BattlePhase.Resolving || model.Phase==BattlePhase.Enemy)
                     {
                         if(EditorApplication.timeSinceStartup>animationDeadline) throw new InvalidOperationException("Attack presentation stalled.");
+                        if(model.Phase==BattlePhase.Resolving && c.AwaitingAttackInput && c.AttackElapsed>=c.AttackTargetSeconds-.025){c.Proceed();comboInputs++;}
                         if(c.AwaitingDefenseInput)
                         {
                             bool isRanged=model.Intent.Ranged;
@@ -322,13 +326,14 @@ namespace ProjectDW.Editor
                     if(!usedSkill && model.Phase==BattlePhase.Choose && model.Turn==turn && model.CanAct(actor)) throw new InvalidOperationException("Painter acted twice in one turn.");
                 }
                 if(model.Phase!=BattlePhase.Won || !GameObject.Find("End screen")) throw new InvalidOperationException("Boss victory missing.");
+                onVictory?.Invoke(c);
                 c.Proceed();
                 if(model.Round!=1 || model.Painters.Any(p=>p.Health!=24) || model.Enemies.Any(e=>e.PaintPercent!=0)) throw new InvalidOperationException("Retry leaked state.");
                 c.ReturnToFormation();
                 await Until(()=>UnityEngine.Object.FindAnyObjectByType<FormationScreen>() && GameObject.Find("Map selection"),"return to maps");
             }
             if(ranged==0 || melee==0) throw new InvalidOperationException("Defense types were not both exercised.");
-            return $"PASS: three independent live maps, 9 rounds, 3 bosses, {attacks} attacks, {ranged} ranged blocks, {melee} melee counters, minimal HUD, pause/retry/map return.";
+            return $"PASS: three independent live maps, 9 rounds, 3 bosses, {attacks} attacks, {comboInputs} follow-up inputs, {ranged} ranged blocks, {melee} melee counters, minimal HUD, pause/retry/map return.";
         }
     }
 }

@@ -215,3 +215,15 @@ CompletePlayerAction은 일반 행동 또는 비용 충분한 생존 스킬이 �
 2026-12-05 추가: 치명 색 효과/광역묻음은 HP수신과 같은 프레임에 BattleStage.Defeat partial의 BeginEffectDefeat로 사망을 시작한다. presentedDefeats로 중복을 막고, 효과/idle/복귀는 사망 root 포즈를 덮지 않는다. PlayDefeats는 이미 시작한 사망이 모두 끝나기를 join한 뒤 다음 행동으로 넘긴다. 모델의 치명후 연쇄 취소는 유지한다. 직접평타/잔불의 기존전달도회귀검사했다.
 
 2026-12-05 직접 명중 후속: FinishPlayerSwing은 평타·스킬·반격의 onContact HP/색 수신과 타격 피드백 직후 같은 BeginEffectDefeat를 호출한다. 피격 root 이동·최종 위치/scale 복원은 사망 body를 제외한다. 따라서 직접 공격도 HP0 프레임에 쓰러지고, 공격자 복귀/지원 효과는 계속되며 PlayDefeats는 완료를 join한다. 앞선 직접평타 기존전달 기록은 이 변경 전 상태다.
+
+## 2026-12-11 공유 행동·선택 예측 후속
+
+CombatModel은 actionsSpent/TurnActionLimit3을 판정의 공유 예산으로 사용한다. 평타/스킬/대기는 Resolve/Wait 성공에1차감, 색 연쇄/패링반격은 무료다. CompletePlayerAction은 생존·처치 다음 남은예산/가용행동을 보고 Choose 또는 Enemy로 넘어가며 CompleteResolution/ResetRound에서3회로 복원한다. PreviewAction은 EnemyEffectState/화가/선택·예산을 복제해 같은 TryResolve를 실행하므로 HUD의 전체화가 예측이 원본에 영향을 주지 않는다. Controller는 EncounterSeed로 공개 패턴을 재현하고 다음화가 강제 선택을 없앴으며 QuickAttack/QuickSkill을 기존 입력에 연결했다. HUD는 공유3점·전체 예측·카드 직접행동·공개전조를 표시한다. BattleStage.Spatial은 같은6슬롯 풀에서 공격의 후방 사선비산을 보강하고 quiet/방어·카메라는 유지한다. 상세/제약은 [작업 기록](2026-12-11_공유-행동과-전투-선택지.md).
+
+2026-12-11 전술 후속: BrushStyle 찍기/덧칠/제압은 평타 피해·투입량·제압을 교환한다. 인접 호위는 ProtectorIndex로 판정하고 낮은 지면 연결로 표시한다. CleansesPaint 전조의 적은 실제 행동 접촉에 FIFO25%를 씻으며 저지/처치되면 취소된다. HP/색 잔여는 다음 턴까지 유지, 저지/약화는 턴 종료 복원. 선택형 PlannedBrushAction은 화가·대상·스킬·모드를 저장하고 복제 상태에서 예측, BrushPlanSlot은 물감 구상 표시·drag/drop만 맡는다. CombatFeedback은 100% 흐름 계열 반응에만 주폭발 뒤 가늘어지는 잔류를 고정12슬롯 안에 이어 그리며 판정 상태를 바꾸지 않는다. 기존114바닥표현 외 엄호3개 추가, 네이티브 coverBlock은 MonoBehaviour 필드 생성 대신 BuildSpatialStage에서 초기화한다. 사람 전술 행동/재미는 별도 검증 대상이다.
+
+2026-12-11 최종 UI 결정 변경: 사용자 복잡성 지적으로 PlannedBrushAction/BrushPlanSlot 및 구상/드래그/개별행동 UI를 최종 코드에서 제거했다. 4화가 카드는 선택과 전체 결과 예측을 맡고 공통 공격/스킬/턴마침·CycleBrush 한 버튼으로 실행한다. BrushStyle/PreviewAction/엄호/지우기·잔여/흐름 판정은 유지한다. 위 구상 설명은 과거 중간 구현이며 최신 동작이 아니다. 상세 경위와 제거 코드 원본은 같은 작업 기록의 최신 단순화 절/Order 증거 참조.
+
+2026-12-11 고유 공격 후속: 공통 BrushStyle/변경버튼은 제거했다. PainterDefinition.AttackMotion/AttackHits는 색과 독립인 동작/타수, TryResolve는 전체 계획, Defer는 수신 전 복원, Stage의 각 part→ApplyStrikePart는 HP/색 부분 전달을 맡는다. 마지막 또는 치명 part만 접촉 완료로 표시해 지원/패시브·후속색반응을 원래 순서로 수신한다. 총량/중복·순서·도중처치는 Playback, ComboWindup/Contact/Reach의 연속 궤적/피격/사망 표시는 Stage가 맡는다. 타수는 추가공유행동이 아니며 스킬비용50/행동1을 유지한다. 반복모션 지적과 검증은 [캐릭터별 기록](2026-12-11_캐릭터별-타수와-공격-모션.md) 참조. 검정/무지개는 미래 범위다.
+
+2026-12-11 타격 입력 최종 후속: 사용자 선택에 따라 첫공격/각후속 모두 같은 Space/A/화면버튼으로 판정한다. AttackBeatTiming은 프레임시간/일시정지·중복수신·무입력 종료를 맡고 Stage의 접촉 콜백은 ComboAttackPlayback.ApplyHit를 호출한다. CaptureAttackState→등급별 PreviewCombo는 기존 규칙을 복제해 각 타의 피해/색 몫을 구하며, 최종 실제합계→PreviewCombo→Defer(costsAlreadyPaid)→AdoptDeliveredStrike가 반응/지원만 한 번 전달한다. 기존 ApplyStrikePart는 레거시 분할검사 경로이며 Controller의 최신 경로는 ComboAttackPlayback이다. 실제 접촉에 HP/색·grade피드백/사망을 같이 전달하고 그 뒤 색100%반응→잔여게이지, 마지막AP0도후속수신을 유지한다. 동작/손발 리그는 Stage가 관리하고 화면/카메라 흔들림은 추가하지 않는다. 카드 강조는 BattleHud가 기존 Outline+표식 한 번 생성 뒤 선택값/보간만 갱신한다. [최신 검증·제약](2026-12-11_타격별-모션-입력과-판정.md).

@@ -1,0 +1,5 @@
+unity: 6000.6.10f1
+os: Windows 11  (10.0.26300)
+cpu: AMD Ryzen 7 8845HS w/ Radeon 780M Graphics
+gpu: NVIDIA GeForce RTX 4060 Laptop GPU
+graphicsApi: Direct3D12

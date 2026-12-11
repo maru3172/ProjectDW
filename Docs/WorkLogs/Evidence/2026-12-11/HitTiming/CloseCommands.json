@@ -1,0 +1,194 @@
+{
+  "success": true,
+  "command": "commands",
+  "data": {
+    "pattern": "editor.*quit|close",
+    "count": 8,
+    "matches": [
+      {
+        "kind": "command",
+        "name": "projects open",
+        "path": "projects open",
+        "description": "Open a Unity project by name, fuzzy title match, or path",
+        "matchedOn": "option",
+        "state": null,
+        "installed": null,
+        "installCommand": null,
+        "invoke": "unity projects open"
+      },
+      {
+        "kind": "command",
+        "name": "projects close",
+        "path": "projects close",
+        "description": "Close the Unity editor that has a project open (exits without saving)",
+        "matchedOn": "name",
+        "state": null,
+        "installed": null,
+        "installCommand": null,
+        "invoke": "unity projects close"
+      },
+      {
+        "kind": "command",
+        "name": "open",
+        "path": "open",
+        "description": "Open a Unity project with the correct Editor version",
+        "matchedOn": "option",
+        "state": null,
+        "installed": null,
+        "installCommand": null,
+        "invoke": "unity open"
+      },
+      {
+        "kind": "command",
+        "name": "close",
+        "path": "close",
+        "description": "Close the Unity editor that has a project open (exits without saving)",
+        "matchedOn": "name",
+        "state": null,
+        "installed": null,
+        "installCommand": null,
+        "invoke": "unity close"
+      },
+      {
+        "kind": "command",
+        "name": "vcs switch",
+        "path": "vcs switch",
+        "description": "Switch branches safely: refuse while an Editor holds the project, then report the reimport the switch causes",
+        "matchedOn": "option",
+        "state": null,
+        "installed": null,
+        "installCommand": null,
+        "invoke": "unity vcs switch"
+      },
+      {
+        "kind": "pipeline",
+        "name": "diagnostics profiler_close",
+        "path": "diagnostics profiler_close",
+        "description": "Close a capture session, or all of them, releasing its cached frame views and Profiler event subscriptions. The Profiler keeps whatever frames it holds.",
+        "matchedOn": "name",
+        "state": null,
+        "installed": null,
+        "installCommand": null,
+        "invoke": "unity command diagnostics profiler_close"
+      },
+      {
+        "kind": "pipeline",
+        "name": "editor quit",
+        "path": "editor quit",
+        "description": "Quit the Editor. Fails if scenes or a prefab have unsaved changes, unless --save or --discard is passed.",
+        "matchedOn": "name",
+        "state": null,
+        "installed": null,
+        "installCommand": null,
+        "invoke": "unity command editor quit"
+      },
+      {
+        "kind": "pipeline",
+        "name": "runtime quit",
+        "path": "runtime quit",
+        "description": "Gracefully quit the Unity application. In the Editor, behaves like editor quit.",
+        "matchedOn": "description",
+        "state": null,
+        "installed": null,
+        "installCommand": null,
+        "invoke": "unity command runtime quit"
+      }
+    ],
+    "hint": "",
+    "items": [
+      {
+        "kind": "command",
+        "name": "projects open",
+        "path": "projects open",
+        "description": "Open a Unity project by name, fuzzy title match, or path",
+        "matchedOn": "option",
+        "state": null,
+        "installed": null,
+        "installCommand": null,
+        "invoke": "unity projects open"
+      },
+      {
+        "kind": "command",
+        "name": "projects close",
+        "path": "projects close",
+        "description": "Close the Unity editor that has a project open (exits without saving)",
+        "matchedOn": "name",
+        "state": null,
+        "installed": null,
+        "installCommand": null,
+        "invoke": "unity projects close"
+      },
+      {
+        "kind": "command",
+        "name": "open",
+        "path": "open",
+        "description": "Open a Unity project with the correct Editor version",
+        "matchedOn": "option",
+        "state": null,
+        "installed": null,
+        "installCommand": null,
+        "invoke": "unity open"
+      },
+      {
+        "kind": "command",
+        "name": "close",
+        "path": "close",
+        "description": "Close the Unity editor that has a project open (exits without saving)",
+        "matchedOn": "name",
+        "state": null,
+        "installed": null,
+        "installCommand": null,
+        "invoke": "unity close"
+      },
+      {
+        "kind": "command",
+        "name": "vcs switch",
+        "path": "vcs switch",
+        "description": "Switch branches safely: refuse while an Editor holds the project, then report the reimport the switch causes",
+        "matchedOn": "option",
+        "state": null,
+        "installed": null,
+        "installCommand": null,
+        "invoke": "unity vcs switch"
+      },
+      {
+        "kind": "pipeline",
+        "name": "diagnostics profiler_close",
+        "path": "diagnostics profiler_close",
+        "description": "Close a capture session, or all of them, releasing its cached frame views and Profiler event subscriptions. The Profiler keeps whatever frames it holds.",
+        "matchedOn": "name",
+        "state": null,
+        "installed": null,
+        "installCommand": null,
+        "invoke": "unity command diagnostics profiler_close"
+      },
+      {
+        "kind": "pipeline",
+        "name": "editor quit",
+        "path": "editor quit",
+        "description": "Quit the Editor. Fails if scenes or a prefab have unsaved changes, unless --save or --discard is passed.",
+        "matchedOn": "name",
+        "state": null,
+        "installed": null,
+        "installCommand": null,
+        "invoke": "unity command editor quit"
+      },
+      {
+        "kind": "pipeline",
+        "name": "runtime quit",
+        "path": "runtime quit",
+        "description": "Gracefully quit the Unity application. In the Editor, behaves like editor quit.",
+        "matchedOn": "description",
+        "state": null,
+        "installed": null,
+        "installCommand": null,
+        "invoke": "unity command runtime quit"
+      }
+    ],
+    "total": 8,
+    "nextPage": null,
+    "partial": false
+  },
+  "errors": [],
+  "warnings": []
+}

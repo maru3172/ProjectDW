@@ -1,0 +1,6 @@
+error: RUNTIME_EXCEPTION: Runtime Error. NullReferenceException: Object reference not set to an instance of an object
+  at ProjectDW.Presentation.BattleStage.ShowPainterHealth (ProjectDW.Combat.CombatModel model, System.Int32 focused) [0x0028f] in C:\Users\maru3\ProjectDW\Assets\ProjectDW\Scripts\Presentation\BattleStage.cs:967 
+  at ProjectDW.Combat.CombatController.Refresh () [0x000e3] in C:\Users\maru3\ProjectDW\Assets\ProjectDW\Scripts\Combat\CombatController.cs:605 
+  at ProjectDW.Combat.CombatController.SetPaused (System.Boolean paused) [0x0008a] in C:\Users\maru3\ProjectDW\Assets\ProjectDW\Scripts\Combat\CombatController.cs:594 
+  at Script+<<Initialize>>d__0.MoveNext () [0x01e64] in eval.cs:83 
+  at Unity.Pipeline.Compilation.EvalCodeCompiler.Run (Unity.Pipeline.Compilation.CompilationResult compilation, System.Boolean dryRun, System.Diagnostics.Stopwatch stopwatch, Unity.Pipeline.Telemetry.EvalAnalyticsDetails details) [0x00117] in .\Library\PackageCache\com.unity.pipeline@c0af79690db1\Runtime\Compilation\EvalCodeCompiler.cs:129 

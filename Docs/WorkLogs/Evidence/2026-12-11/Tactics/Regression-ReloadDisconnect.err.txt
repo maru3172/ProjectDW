@@ -1,0 +1,2 @@
+Error: ❌ 명령 'script'이(가) 실패했습니다:
+Error:    Failed to execute command 'script': the Editor closed the connection before the command finished; it may not have run. 명령이 스크립트 다시 로드를 시작한 경우처럼 Editor가 명령을 이미 실행했을 수 있습니다. 다시 실행하기 전에 결과를 확인하세요.

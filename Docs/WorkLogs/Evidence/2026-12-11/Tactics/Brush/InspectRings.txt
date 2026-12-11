@@ -1,0 +1,3 @@
+error: RUNTIME_EXCEPTION: Runtime Error. NullReferenceException: Object reference not set to an instance of an object
+  at Script+<<Initialize>>d__0.MoveNext () [0x000f2] in eval.cs:8 
+  at Unity.Pipeline.Compilation.EvalCodeCompiler.Run (Unity.Pipeline.Compilation.CompilationResult compilation, System.Boolean dryRun, System.Diagnostics.Stopwatch stopwatch, Unity.Pipeline.Telemetry.EvalAnalyticsDetails details) [0x00117] in .\Library\PackageCache\com.unity.pipeline@c0af79690db1\Runtime\Compilation\EvalCodeCompiler.cs:129 

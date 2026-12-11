@@ -11,13 +11,33 @@ using ProjectDW.UI;
 
 namespace ProjectDW.Combat
 {
+    public sealed class AttackBeatTiming
+    {
+        double started,pauseAt;
+        bool paused;
+        public bool Open { get; private set; }
+        public int Part { get; private set; }
+        public double Target { get; private set; }
+        public TimingGrade? Grade { get; private set; }
+        public Action Changed;
+        public double Elapsed => Math.Max(0,(paused ? pauseAt : Time.unscaledTimeAsDouble)-started);
+        public double End => Target+CombatModel.GoodWindow;
+        public bool Awaiting => Open && !Grade.HasValue;
+        public bool Ready => Open && (Grade.HasValue && Elapsed>=Target || Elapsed>=End);
+        public void Begin(int part,double target){Part=part;Target=target;started=Time.unscaledTimeAsDouble;Grade=null;Open=true;Changed?.Invoke();}
+        public void Submit(){if(!Awaiting || Elapsed>=End)return;Grade=CombatModel.JudgeAt(Elapsed,Target);Changed?.Invoke();}
+        public void Finish(){Grade=Grade ?? TimingGrade.Miss;Open=false;Changed?.Invoke();}
+        public void Cancel(){Open=false;Grade=null;Changed?.Invoke();}
+        public void SetPaused(bool value)
+        {if(paused==value)return;if(value)pauseAt=Time.unscaledTimeAsDouble;else started+=Time.unscaledTimeAsDouble-pauseAt;paused=value;}
+    }
     [DisallowMultipleComponent]
     public sealed class CombatController : MonoBehaviour
     {
         [SerializeField] BattleStage stage;
         [SerializeField] BattleHud hud;
         [SerializeField] CinemachineCamera cameraRig;
-        public CombatModel Model { get; } = new CombatModel();
+        public CombatModel Model { get; } = new CombatModel(Environment.TickCount);
         public BattleStage Stage => stage;
         public event Action Changed;
         public bool Paused { get; private set; }
@@ -34,6 +54,7 @@ namespace ProjectDW.Combat
             get
             {
                 if(!string.IsNullOrEmpty(specialAction)) return specialAction;
+                if(attackBeat.Open && activeCombo!=null)return $"{Model.Painters[ActivePainterIndex].Name} · {attackBeat.Part+1}/{activeCombo.HitCount}타";
                 if(Model.Phase==BattlePhase.Enemy) return $"적 공격 · {Model.ActingEnemy.Name} → {Model.Defender.Name} · {Model.Intent.Name}";
                 if(Model.Phase==BattlePhase.Resolving)
                     return ActivePainterIndex>=0 ? $"공격 중 · {Model.Painters[ActivePainterIndex].Name} → {Model.Target.Name}" : $"{(AppliedPaint!=null ? "효과 발동" : "물감 누적")} · {Model.Target.Name}";
@@ -42,9 +63,14 @@ namespace ProjectDW.Combat
             }
         }
         public double TimingElapsed => Math.Max(0, (Paused ? pauseAt : Time.unscaledTimeAsDouble) - timingStarted);
-        public bool AwaitingAttackInput => Model.Phase == BattlePhase.Timing && !pendingGrade.HasValue;
+        public bool AwaitingAttackInput => Model.Phase == BattlePhase.Timing && !pendingGrade.HasValue || attackBeat.Awaiting;
         public bool AwaitingDefenseInput => Model.CanDefend && !defenseGrade.HasValue;
         public double EnemyElapsed => Math.Max(0, (Paused ? pauseAt : Time.unscaledTimeAsDouble) - enemyStarted);
+        readonly AttackBeatTiming attackBeat=new AttackBeatTiming();
+        ComboAttackPlayback activeCombo;
+        public double AttackElapsed => attackBeat.Open ? attackBeat.Elapsed : TimingElapsed;
+        public double AttackTargetSeconds => attackBeat.Open ? attackBeat.Target : Model.SelectedPainter?.Definition.AttackContactSeconds ?? CombatModel.TargetSeconds;
+        public int AttackPart => attackBeat.Open ? attackBeat.Part : 0;
         bool usingSkill;
         string specialAction;
         double timingStarted;
@@ -59,6 +85,7 @@ namespace ProjectDW.Combat
         void Start()
         {
             if(!stage || !hud) { Debug.LogError("[ProjectDW] Prototype references are missing.",this); enabled=false; return; }
+            attackBeat.Changed=()=>{if(attackBeat.Awaiting)LastJudgment="";Refresh();};
             Model.SetParty(FormationScreen.SelectedParty);
             Model.SetMap(stage.Map);
             Model.StartBattle();
@@ -72,14 +99,16 @@ namespace ProjectDW.Combat
             if(pause) SetPaused(!Paused);
             if(Paused) return;
             bool timingKey = (keyboard?.spaceKey.wasPressedThisFrame ?? false) || (pad?.buttonSouth.wasPressedThisFrame ?? false);
-            if(Model.Phase==BattlePhase.Timing)
+            if(attackBeat.Open)
+            {if(timingKey)QueueAttackInput();}
+            else if(Model.Phase==BattlePhase.Timing)
             {
                 double elapsed=TimingElapsed;
                 if (timingKey) QueueAttackInput();
                 stage.PosePlayerSwing(elapsed, AwaitingAttackInput);
-                if (elapsed >= CombatModel.TargetSeconds && pendingGrade.HasValue)
+                if (elapsed >= AttackTargetSeconds && pendingGrade.HasValue)
                     Resolve(pendingGrade.Value);
-                else if (elapsed >= CombatModel.EndSeconds)
+                else if (elapsed >= AttackTargetSeconds+CombatModel.GoodWindow)
                     Resolve(TimingGrade.Miss);
             }
             else if (Model.Phase == BattlePhase.Enemy)
@@ -101,10 +130,11 @@ namespace ProjectDW.Combat
                     if(keyboard.fKey.wasPressedThisFrame) UseSkill();
                     if(keyboard.qKey.wasPressedThisFrame) CycleTarget(-1);
                     if(keyboard.eKey.wasPressedThisFrame) CycleTarget(1);
-                    if(keyboard.digit1Key.wasPressedThisFrame) ChoosePainter(0);
-                    if(keyboard.digit2Key.wasPressedThisFrame) ChoosePainter(1);
-                    if(keyboard.digit3Key.wasPressedThisFrame) ChoosePainter(2);
-                    if(keyboard.digit4Key.wasPressedThisFrame) ChoosePainter(3);
+                    bool quick=keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed;
+                    if(keyboard.digit1Key.wasPressedThisFrame) {if(quick)QuickAttack(0);else ChoosePainter(0);}
+                    if(keyboard.digit2Key.wasPressedThisFrame) {if(quick)QuickAttack(1);else ChoosePainter(1);}
+                    if(keyboard.digit3Key.wasPressedThisFrame) {if(quick)QuickAttack(2);else ChoosePainter(2);}
+                    if(keyboard.digit4Key.wasPressedThisFrame) {if(quick)QuickAttack(3);else ChoosePainter(3);}
                 }
             }
             if(cameraRig)
@@ -135,9 +165,13 @@ namespace ProjectDW.Combat
         }
         public void UseSkill()
         {
-            if(Paused || !Model.CanUseSkill(Model.SelectedPainterIndex)) return;
-            usingSkill=true; Proceed();
+            if(Paused || !Model.CanUseSkill(Model.SelectedPainterIndex))return;
+            usingSkill=true;Proceed();
         }
+        public void QuickAttack(int index)
+        {if(!Paused && Model.CanAct(index)){ChoosePainter(index);Proceed();}}
+        public void QuickSkill(int index)
+        {if(!Paused && Model.CanUseSkill(index)){ChoosePainter(index);UseSkill();}}
         public void ChooseRecipe(int index)
         {
             if(Paused || index<0 || index>=CombatModel.Recipes.Count || !Model.SelectRecipe(CombatModel.Recipes[index])) return;
@@ -156,8 +190,7 @@ namespace ProjectDW.Combat
         void SelectNextPainter()
         {
             if(Model.Selected.Count != 0) return;
-            for(int i=0;i<Model.Painters.Count;i++) if(Model.CanAct(i)) { Model.SelectPainter(i); FocusedColor=i; break; }
-            if(Model.Selected.Count==0) for(int i=0;i<Model.Painters.Count;i++) if(Model.CanUseSkill(i)) { Model.SelectPainter(i); FocusedColor=i; break; }
+            FocusedColor=-1;
         }
         public void Wait()
         {
@@ -168,6 +201,7 @@ namespace ProjectDW.Combat
         public void Proceed()
         {
             if(Paused) return;
+            if(attackBeat.Open){QueueAttackInput();return;}
             if(Model.Phase==BattlePhase.Choose && Model.ActionsRemaining==0 && !usingSkill) { EndPlayerTurn(); return; }
             if(Model.Phase==BattlePhase.Choose && Model.BeginTiming(usingSkill))
             {
@@ -175,7 +209,7 @@ namespace ProjectDW.Combat
                 pendingGrade = null;
                 LastJudgment = "";
                 LastMessage = "붓이 앞으로 휘둘러질 때 Space / A";
-                stage.BeginPlayerSwing(Model.Selected[0], Model.Intent,Model.SelectedPainterIndex);
+                stage.BeginPlayerSwing(Model.Selected[0], Model.Intent,Model.SelectedPainterIndex,usingSkill);
                 Refresh();
             }
             else if(Model.Phase==BattlePhase.Timing) QueueAttackInput();
@@ -197,8 +231,9 @@ namespace ProjectDW.Combat
         }
         void QueueAttackInput()
         {
-            if (!AwaitingAttackInput || TimingElapsed >= CombatModel.EndSeconds) return;
-            pendingGrade = CombatModel.Judge(TimingElapsed);
+            if(attackBeat.Open){attackBeat.Submit();return;}
+            if (!AwaitingAttackInput || TimingElapsed >= AttackTargetSeconds+CombatModel.GoodWindow) return;
+            pendingGrade = CombatModel.JudgeAt(TimingElapsed,AttackTargetSeconds);
             Refresh();
         }
         void QueueDefenseInput()
@@ -214,29 +249,37 @@ namespace ProjectDW.Combat
         }
         void Resolve(TimingGrade grade)
         {
-            var impacts=new CombatImpactPlayback(Model);
-            if(!Model.TryResolve(grade,out var result,usingSkill ? AttackSource.Skill : AttackSource.Timed)) return;
-            impacts.Defer(result);
-            usingSkill=false;
-            ActivePainterIndex=result.ActorIndex;
-            ResolvedTurns++;
-            AppliedPaint = result.Recipe;
-            LastJudgment=result.Source==AttackSource.Skill ? $"스킬 효과 · {Model.Painters[result.ActorIndex].Definition.SkillName}" : grade==TimingGrade.Perfect?"Perfect! · 최대 위력 · 피해 +6":grade==TimingGrade.Good?"타이밍 성공 · 피해 +3":"타이밍을 놓쳤어요 · 기본 효과 발동";
-            LastMessage=$"{Model.Painters[result.ActorIndex].Name} · "+(result.Recipe != null ? $"{result.Recipe.Name} 발동 · " : $"{Expeditions.ColorName(result.Actor)} {Model.Target.PaintPercent:0}% · ")+$"{result.Outgoing} 피해"+
-                (result.BrokeGuard?" · 방어 파괴":"")+
-                (result.Healed>0?$" · 체력 {result.Healed} 회복":"");
-            Refresh(); StartCoroutine(Present(result,true,impacts));
+            stage.PosePlayerSwing(AttackTargetSeconds,false);
+            var combo=new ComboAttackPlayback(Model);
+            if(!combo.TryBegin(grade,usingSkill,out var result))return;
+            usingSkill=false;activeCombo=combo;attackBeat.Cancel();ActivePainterIndex=result.ActorIndex;ResolvedTurns++;
+            AppliedPaint=null;LastJudgment="";LastMessage=$"{Model.Painters[result.ActorIndex].Name} · 1/{combo.HitCount}타";
+            Refresh();StartCoroutine(Present(result,true,null,combo));
         }
-        void ApplyContact(TurnResult result,CombatImpactPlayback impacts)
+        bool ApplyComboHit(ComboAttackPlayback combo,int part)
+        {
+            var grade=part==0 ? combo.FirstGrade : attackBeat.Grade ?? TimingGrade.Miss;
+            if(!combo.ApplyHit(part,grade,out var fragment))return false;
+            LastJudgment=grade==TimingGrade.Perfect ? "Perfect!" : grade==TimingGrade.Good ? "Good" : "Miss";
+            LastMessage=$"{part+1}/{combo.HitCount}타 · {fragment.Outgoing} 피해";
+            if(combo.Complete)ApplyContact(combo.Result,combo.Delivery,true,fragment);
+            else
+            {
+                var reaction=combo.PendingReaction;if(reaction!=null)stage.PrepareStackPreview(fragment.TargetIndex,reaction);
+                hud.ShowImpact(fragment,false);PlayImpact(fragment,false);Refresh();
+            }
+            return Model.Enemies[fragment.TargetIndex].Alive;
+        }
+        void ApplyContact(TurnResult result,CombatImpactPlayback impacts,bool delivered=false,TurnResult? fragment=null)
         {
             if(result.Source==AttackSource.Skill)
             {
                 var strike=result.Contact?.Result ?? (result.Steps.Count>0 ? result.Steps[0] : result);
                 int skillArmor=Model.Enemies[strike.TargetIndex].IceArmor;
                 if(result.Reaction!=null)stage.PrepareStackPreview(strike.TargetIndex,result.Reaction);
-                if(!(result.Contact!=null ? impacts.ApplyContact() : impacts.ApplyTarget(0)))return;
+                if(!delivered && !(result.Contact!=null ? impacts.ApplyContact() : impacts.ApplyTarget(0)))return;
                 if(skillArmor>0 && Model.Enemies[strike.TargetIndex].IceArmor==0)stage.ShowEnemyArmorBreak(strike.TargetIndex);
-                hud.ShowImpact(strike,false);ShowPassive(strike);PlayImpact(strike);
+                hud.ShowImpact(fragment ?? strike,false);ShowPassive(strike);PlayImpact(fragment ?? strike);
                 stage.ShowSkillContactPaint(strike,splash=>
                 {
                     var hit=strike.Splashes[splash];int splashArmor=Model.Enemies[hit.TargetIndex].IceArmor;
@@ -252,23 +295,23 @@ namespace ProjectDW.Combat
                 {
                     int contactArmor=Model.Enemies[result.TargetIndex].IceArmor;
                     stage.PrepareStackPreview(result.TargetIndex,result.Reaction);
-                    if(!impacts.ApplyContact())return;
+                    if(!delivered && !impacts.ApplyContact())return;
                     if(contactArmor>0 && Model.Enemies[result.TargetIndex].IceArmor==0)stage.ShowEnemyArmorBreak(result.TargetIndex);
                     var strike=result.Contact.Result;
                     foreach(var ally in strike.Allies)if(impacts.ApplyContactAlly(ally.PainterIndex) && !string.IsNullOrEmpty(strike.PassiveTriggered))
                     {stage.ShowAllyEffect(strike,ally.PainterIndex);hud.ShowAllyImpact(ally,Palette.PigmentColor(strike.Actor),false);}
-                    hud.ShowImpact(strike,false);ShowPassive(strike);PlayImpact(strike);Refresh();
+                    hud.ShowImpact(fragment ?? strike,false);ShowPassive(strike);PlayImpact(fragment ?? strike);Refresh();
                 }
                 stage.PrepareStackPreview(result.TargetIndex,result.Reaction);return;
             }
             if(result.Source==AttackSource.Skill || impacts==null) return;
             int armor=Model.Enemies[result.TargetIndex].IceArmor;
-            if(!impacts.ApplyTarget(0)) return;
+            if(!delivered && !impacts.ApplyTarget(0)) return;
             if(armor>0 && Model.Enemies[result.TargetIndex].IceArmor==0) stage.ShowEnemyArmorBreak(result.TargetIndex);
             var first=result.Steps.Count>0 ? result.Steps[0] : result;
             foreach(var ally in first.Allies) if(impacts.ApplyAlly(0,ally.PainterIndex) && !string.IsNullOrEmpty(first.PassiveTriggered))
             {stage.ShowAllyEffect(first,ally.PainterIndex);hud.ShowAllyImpact(ally,Palette.PigmentColor(first.Actor),false);}
-            hud.ShowImpact(first,false); ShowPassive(first); PlayImpact(first); Refresh();
+            hud.ShowImpact(fragment ?? first,false); ShowPassive(first); PlayImpact(fragment ?? first); Refresh();
         }
         void ShowPassive(TurnResult result)
         {
@@ -355,11 +398,12 @@ namespace ProjectDW.Combat
             foreach(int target in hiddenTargets) stage.SetStackHidden(target,false);
             Refresh();
         }
-        IEnumerator Present(TurnResult result, bool showAttack = true,CombatImpactPlayback impacts=null)
+        IEnumerator Present(TurnResult result, bool showAttack = true,CombatImpactPlayback impacts=null,ComboAttackPlayback combo=null)
         {
             if(showAttack)
             {
-                yield return stage.FinishPlayerSwing(result,()=>ApplyContact(result,impacts));
+                yield return stage.FinishPlayerSwing(result,null,combo!=null ? (part,count)=>ApplyComboHit(combo,part) : null,combo!=null ? ()=>combo.LastHit : null,combo!=null ? attackBeat : null);
+                if(combo!=null){result=combo.Result;impacts=combo.Delivery;activeCombo=null;attackBeat.Cancel();AppliedPaint=result.Recipe;}
                 ActivePainterIndex=-1;
                 Refresh();
                 yield return PresentEffects(result,impacts);
@@ -442,7 +486,10 @@ namespace ProjectDW.Combat
             int shieldBefore=Model.Defender.Shield;
             int healthBefore=Model.Defender.Health;
             int enemyHealthBefore=Model.ActingEnemy.Health;
+            double paintBefore=Model.ActingEnemy.PaintPercent;
             if (!Model.ApplyEnemyAction(defense)) return TimingGrade.Miss;
+            double washed=paintBefore-Model.ActingEnemy.PaintPercent;
+            if(washed>0){stage.ShowPaintWash(IndexOfActingEnemy());hud.ShowPaintWash(IndexOfActingEnemy(),washed);}
             int burnDamage=enemyHealthBefore-Model.ActingEnemy.Health;
             if(burnDamage>0) {stage.ShowBurnHit(IndexOfActingEnemy(),burnDamage);hud.ShowBurnHit(IndexOfActingEnemy(),burnDamage);}
             int absorbed=shieldBefore-Model.Defender.Shield;
@@ -462,7 +509,7 @@ namespace ProjectDW.Combat
             else if (intent.Guard)
                 LastMessage = result.BrokeGuard ? "잉크짐승의 껍질이 깨졌어요." : "잉크짐승이 껍질 속에 웅크렸어요.";
             else if (result.Stopped)
-                LastMessage = "덩굴이 잉크 돌진을 막았어요.";
+                { LastMessage = "저지 · "+intent.Name;if(intent.CleansesPaint)hud.ShowTacticalOutcome(IndexOfActingEnemy(),"지우기 저지 · 색 보존"); }
             else if (result.Incoming == 0)
                 LastMessage = $"{intent.Name} · 피해를 막았어요.";
             else
@@ -496,7 +543,7 @@ namespace ProjectDW.Combat
         {
             // Do not alter global timeScale: timing and presentation use one local pause gate.
             if(Paused==paused) return;
-            Paused=paused;
+            Paused=paused;attackBeat.SetPaused(paused);
             if(paused) pauseAt=Time.unscaledTimeAsDouble;
             else if(Model.Phase==BattlePhase.Timing) timingStarted+=Time.unscaledTimeAsDouble-pauseAt;
             else if(Model.Phase==BattlePhase.Enemy) enemyStarted+=Time.unscaledTimeAsDouble-pauseAt;
@@ -561,16 +608,17 @@ namespace ProjectDW.Combat
             }
             var clip=AudioClip.Create(label,samples.Length,1,rate,false);clip.SetData(samples,0);clips.Add(clip);return clip;
         }
-        void PlayImpact(TurnResult result)
+        void PlayImpact(TurnResult result,bool finishing=true)
         {
             if(result.Reaction!=null)
             {if(SoundEnabled && sfx && burstHit)sfx.PlayOneShot(result.Reaction.IsPure ? pureBurst : burstHit,new ReactionFeedbackProfile(result.Reaction).Sound);}
-            else Play(result.Source==AttackSource.Skill || result.Source==AttackSource.Counter ? skillHit : hit);
-            if(result.Critical)Play(criticalHit);
+            else if(SoundEnabled && sfx)sfx.PlayOneShot(result.Source==AttackSource.Skill || result.Source==AttackSource.Counter ? skillHit : hit,finishing ? 1 : .65f);
+            if(result.Critical && SoundEnabled && sfx && criticalHit)sfx.PlayOneShot(criticalHit,finishing ? 1 : .4f);
         }
         void Play(AudioClip clip) { if(SoundEnabled && sfx && clip) sfx.PlayOneShot(clip); }
         void OnDestroy()
         {
+            attackBeat.Changed=null;attackBeat.Cancel();activeCombo=null;
             StopAllCoroutines(); Changed=null;
             if(ambient) ambient.Stop(); if(sfx) sfx.Stop();
             foreach(var clip in clips) if(clip) Destroy(clip);

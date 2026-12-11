@@ -1,0 +1,5 @@
+defaultMaterials: []
+forecastBounds: [{"text":"1 루비 · 0%\n피해 34 · 1연쇄\n보라 0%","height":83.98041,"needed":70.01,"fontSize":20.0},{"text":"2 노아 · 0%\n피해 35 · 2연쇄\n보라→주황 0%","height":83.98041,"needed":70.01,"fontSize":20.0},{"text":"3 미루 · 0%\n피해 32 · 2연쇄\n보라→보라 10%","height":83.98041,"needed":70.01,"fontSize":20.0},{"text":"4 소이 · 0%\n피해 31 · 2연쇄\n보라→분홍 0%","height":83.98041,"needed":70.01,"fontSize":20.0}]
+shield: 9CDAF4
+skill: 35D6C7
+cameraFov: 33.8
