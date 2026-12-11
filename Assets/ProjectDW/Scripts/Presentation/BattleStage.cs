@@ -60,6 +60,8 @@ namespace ProjectDW.Presentation
     [ExecuteAlways, DisallowMultipleComponent]
     public sealed partial class BattleStage : MonoBehaviour
     {
+        static readonly int BaseColorId=Shader.PropertyToID("_BaseColor");
+        static readonly Color WhitePigmentInk=Palette.Hex("#D8C9B3"), FadedPigmentInk=Palette.Hex("#A39AA6");
         [SerializeField] Camera stageCamera;
         [SerializeField] Material paperMaterial;
         [SerializeField] MapId map;
@@ -712,7 +714,11 @@ namespace ProjectDW.Presentation
                             if(previewReaction.BaseColor==mark.Color) amount+=(float)previewReaction.BaseRatio*previewFill;
                             if(previewReaction.FinishColor==mark.Color) amount+=(float)previewReaction.FinishRatio*previewFill;
                         }
-                        else foreach(var layer in target.PaintLayers) if(layer.Color==mark.Color) amount+=(float)(layer.Percent/100);
+                        else
+                        {
+                            var layers=target.PaintLayers;
+                            for(int l=0;l<layers.Count;l++) if(layers[l].Color==mark.Color) amount+=(float)(layers[l].Percent/100);
+                        }
                     }
                     if(amount>mark.LastAmount+.001f)mark.WetAge=0;
                     else mark.WetAge+=Time.unscaledDeltaTime;
@@ -723,7 +729,7 @@ namespace ProjectDW.Presentation
                     var pigmentColor=Palette.PigmentColor(mark.Color);
                     var pale=Color.Lerp(Palette.Paper,pigmentColor,.8f);
                     var dense=Color.Lerp(pigmentColor,Palette.Ink,mark.Color==Pigment.White ? .16f : .28f);
-                    mark.Material.SetColor("_BaseColor",Color.Lerp(pale,dense,Mathf.SmoothStep(0,1,mark.Amount)));
+                    mark.Material.SetColor(BaseColorId,Color.Lerp(pale,dense,Mathf.SmoothStep(0,1,mark.Amount)));
                     mark.Root.localScale=Vector3.one*(.45f+.85f*Mathf.Sqrt(mark.Amount));
                     float flow=Mathf.SmoothStep(0,1,Mathf.Clamp01(mark.WetAge/.8f));
                     for(int run=0;run<mark.Runs.Count;run++)
@@ -736,9 +742,9 @@ namespace ProjectDW.Presentation
                 var pigment=Palette.PigmentColor(visual.Color);
                 Color.RGBToHSV(pigment,out float h,out float saturation,out float value);
                 var rich=Color.HSVToRGB(h,Mathf.Min(.72f,saturation*1.25f),Mathf.Min(.88f,value));
-                if(visual.Color==Pigment.White) rich=Palette.Hex("#D8C9B3");
-                var ink=Color.Lerp(Palette.Hex("#A39AA6"),rich,.2f+.8f*density);
-                visual.Material.SetColor("_BaseColor",ink);
+                if(visual.Color==Pigment.White) rich=WhitePigmentInk;
+                var ink=Color.Lerp(FadedPigmentInk,rich,.2f+.8f*density);
+                visual.Material.SetColor(BaseColorId,ink);
                 visual.Ring.gameObject.SetActive(density>.005f && target.Alive && !hidden);
                 if(Mathf.Abs(previous-density)>.0001f)
                     visual.Ring.localScale=new Vector3(1.45f,.9f,1)*(.65f+.65f*density);
@@ -1157,7 +1163,7 @@ namespace ProjectDW.Presentation
             for(int r=0;r<shade.Renderers.Length;r++)if(shade.Renderers[r])
             {
                 shade.Renderers[r].GetPropertyBlock(shade.Block);
-                shade.Block.SetColor("_BaseColor",Color.Lerp(shade.Colors[r],Palette.Ink,shade.Amount));
+                shade.Block.SetColor(BaseColorId,Color.Lerp(shade.Colors[r],Palette.Ink,shade.Amount));
                 shade.Renderers[r].SetPropertyBlock(shade.Block);
             }
         }
@@ -1670,12 +1676,12 @@ namespace ProjectDW.Presentation
                     wetPaintMaterial=new Material(PaintMat(color)) { name="Wet paint blend", hideFlags=HideFlags.DontSave };
                     owned.Add(wetPaintMaterial);
                 }
-                if(wetPaintMaterial && result.Recipe!=null) wetPaintMaterial.SetColor("_BaseColor",startingColor);
+                if(wetPaintMaterial && result.Recipe!=null) wetPaintMaterial.SetColor(BaseColorId,startingColor);
                 if(applyPaint) foreach (var spot in paintSpots) { ColorEffect(spot, result.Recipe!=null ? wetPaintMaterial : paintMaterial); spot.localScale=Vector3.one*.25f; }
                 foreach (var drop in droplets) ColorEffect(drop, paintMaterial);
                 yield return Animate(result.Recipe != null ? .43f : .32f, t =>
                 {
-                    if(result.Recipe!=null) wetPaintMaterial.SetColor("_BaseColor",Color.Lerp(startingColor,color,Mathf.Clamp01(t*3)));
+                    if(result.Recipe!=null) wetPaintMaterial.SetColor(BaseColorId,Color.Lerp(startingColor,color,Mathf.Clamp01(t*3)));
                     // A wet dab spreads across the silhouette, then settles into the new pigment.
                     if(applyPaint) foreach(var spot in paintSpots)
                     {

@@ -566,16 +566,28 @@ namespace ProjectDW.Combat
             if(stage) stage.ShowEnemyHealth(Model);
             Changed?.Invoke();
         }
+        // Synthesis is deterministic, so each waveform is generated once per session and reused by later battles.
+        // Clips are still created per battle and destroyed in OnDestroy as before; only the sample data is shared.
+        static readonly Dictionary<string,float[]> synthesizedSamples=new Dictionary<string,float[]>();
+        AudioClip CreateClip(string label,string key,int rate,Func<float[]> synthesize)
+        {
+            if(!synthesizedSamples.TryGetValue(key,out var samples)) synthesizedSamples[key]=samples=synthesize();
+            var clip=AudioClip.Create(label,samples.Length,1,rate,false); clip.SetData(samples,0); clips.Add(clip); return clip;
+        }
         AudioClip Tone(string label,float frequency,float seconds,float endFrequency=0)
         {
-            const int rate=22050; int count=(int)(seconds*rate); var samples=new float[count]; double phase=0;
-            for(int i=0;i<count;i++)
+            const int rate=22050;
+            return CreateClip(label,$"tone|{label}|{frequency}|{seconds}|{endFrequency}",rate,()=>
             {
-                float t=i/(float)rate; float f=Mathf.Lerp(frequency,endFrequency>0?endFrequency:frequency,i/(float)count);
-                phase+=f/rate*Math.PI*2; float edge=Mathf.Min(1,Mathf.Min(t/.005f,(seconds-t)/.012f));
-                samples[i]=(float)Math.Sin(phase)*edge*Mathf.Exp(-t*6)*.22f;
-            }
-            var clip=AudioClip.Create(label,count,1,rate,false); clip.SetData(samples,0); clips.Add(clip); return clip;
+                int count=(int)(seconds*rate); var samples=new float[count]; double phase=0;
+                for(int i=0;i<count;i++)
+                {
+                    float t=i/(float)rate; float f=Mathf.Lerp(frequency,endFrequency>0?endFrequency:frequency,i/(float)count);
+                    phase+=f/rate*Math.PI*2; float edge=Mathf.Min(1,Mathf.Min(t/.005f,(seconds-t)/.012f));
+                    samples[i]=(float)Math.Sin(phase)*edge*Mathf.Exp(-t*6)*.22f;
+                }
+                return samples;
+            });
         }
         void CreateAudio()
         {
@@ -590,31 +602,39 @@ namespace ProjectDW.Combat
             blockHit=PaintSound("Paint deflection tap",.14f,8,.8f);
             parrySnap=PaintSound("Wet brush rebound",.16f,9,1.05f);
             ambient=gameObject.AddComponent<AudioSource>(); ambient.playOnAwake=false; ambient.loop=true; ambient.volume=.12f;
-            const int rate=22050; var samples=new float[rate*8]; var random=new System.Random(47); float noise=0;
-            for(int i=0;i<samples.Length;i++)
+            const int rate=22050;
+            var bed=CreateClip("Forest wind","bed|Forest wind",rate,()=>
             {
-                noise=Mathf.Clamp(noise+((float)random.NextDouble()*2-1)*.035f,-1,1)*.995f;
-                float edge=Mathf.Min(1,Mathf.Min(i/(rate*.005f),(samples.Length-1-i)/(rate*.005f)));
-                samples[i]=noise*edge*.4f;
-            }
-            var bed=AudioClip.Create("Forest wind",samples.Length,1,rate,false); bed.SetData(samples,0); clips.Add(bed);
+                var samples=new float[rate*8]; var random=new System.Random(47); float noise=0;
+                for(int i=0;i<samples.Length;i++)
+                {
+                    noise=Mathf.Clamp(noise+((float)random.NextDouble()*2-1)*.035f,-1,1)*.995f;
+                    float edge=Mathf.Min(1,Mathf.Min(i/(rate*.005f),(samples.Length-1-i)/(rate*.005f)));
+                    samples[i]=noise*edge*.4f;
+                }
+                return samples;
+            });
             ambient.clip=bed; ambient.Play();
         }
         AudioClip PaintSound(string label,float duration,int seed,float weight,bool dense=false)
         {
-            const int rate=22050;var samples=new float[Mathf.CeilToInt(duration*rate)];var random=new System.Random(4927+seed*173);
-            float filtered=0;double phase=0;
-            for(int i=0;i<samples.Length;i++)
+            const int rate=22050;
+            return CreateClip(label,$"paint|{label}|{duration}|{seed}|{weight}|{dense}",rate,()=>
             {
-                float t=i/(float)rate,u=t/duration,white=(float)random.NextDouble()*2-1;
-                filtered=Mathf.Lerp(filtered,white,dense ? .25f : .32f);phase+=Mathf.Lerp(dense ? 110 : 155,dense ? 32 : 48,u)/rate*Math.PI*2;
-                float thud=(float)Math.Sin(phase)*Mathf.Exp(-t*(dense ? 24 : 35))*(dense ? .27f : .19f);
-                float wet=filtered*Mathf.Exp(-t*19)*(.26f+.06f*Mathf.Sin(t*130));
-                float bristle=white*Mathf.Exp(-t*11)*.045f;
-                float edge=Mathf.Clamp01(Mathf.Min(t/.005f,(duration-t)/.012f));
-                samples[i]=Mathf.Clamp((thud+wet+bristle)*edge*weight,-.32f,.32f);
-            }
-            var clip=AudioClip.Create(label,samples.Length,1,rate,false);clip.SetData(samples,0);clips.Add(clip);return clip;
+                var samples=new float[Mathf.CeilToInt(duration*rate)];var random=new System.Random(4927+seed*173);
+                float filtered=0;double phase=0;
+                for(int i=0;i<samples.Length;i++)
+                {
+                    float t=i/(float)rate,u=t/duration,white=(float)random.NextDouble()*2-1;
+                    filtered=Mathf.Lerp(filtered,white,dense ? .25f : .32f);phase+=Mathf.Lerp(dense ? 110 : 155,dense ? 32 : 48,u)/rate*Math.PI*2;
+                    float thud=(float)Math.Sin(phase)*Mathf.Exp(-t*(dense ? 24 : 35))*(dense ? .27f : .19f);
+                    float wet=filtered*Mathf.Exp(-t*19)*(.26f+.06f*Mathf.Sin(t*130));
+                    float bristle=white*Mathf.Exp(-t*11)*.045f;
+                    float edge=Mathf.Clamp01(Mathf.Min(t/.005f,(duration-t)/.012f));
+                    samples[i]=Mathf.Clamp((thud+wet+bristle)*edge*weight,-.32f,.32f);
+                }
+                return samples;
+            });
         }
         void PlayImpact(TurnResult result,bool finishing=true)
         {

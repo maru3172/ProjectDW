@@ -20,13 +20,15 @@ namespace ProjectDW.Presentation
         }
         readonly List<FloorPaint> floorPaint=new List<FloorPaint>(6);
         readonly List<Transform> coverLinks=new List<Transform>(3);
+        readonly List<MeshRenderer> coverLinkRenderers=new List<MeshRenderer>(3);
+        readonly Dictionary<Transform,Transform> groundShadows=new Dictionary<Transform,Transform>();
         MaterialPropertyBlock coverBlock;
         int nextFloorPaint;
         bool spatialCameraReady;
         static readonly Vector3 SpatialFocus=new Vector3(.05f,.72f,.35f);
 
         void ResetSpatialStage()
-        {floorPaint.Clear();coverLinks.Clear();nextFloorPaint=0;spatialCameraReady=false;}
+        {floorPaint.Clear();coverLinks.Clear();coverLinkRenderers.Clear();groundShadows.Clear();nextFloorPaint=0;spatialCameraReady=false;}
 
         // Compose the existing Cinemachine shot; the Brain remains the owner of the output camera.
         public void UpdateSpatialCamera(CinemachineCamera rig,CombatModel model,bool immediate=false)
@@ -94,7 +96,8 @@ namespace ProjectDW.Presentation
             for(int i=0;i<3;i++)
             {
                 var link=PaintStamp("Enemy cover link "+i,pool,Vector3.zero,Vector2.one,Palette.Paper,2);
-                link.GetComponent<MeshRenderer>().sharedMaterial=floorMaterial;link.gameObject.SetActive(false);coverLinks.Add(link);
+                var linkRenderer=link.GetComponent<MeshRenderer>();
+                linkRenderer.sharedMaterial=floorMaterial;link.gameObject.SetActive(false);coverLinks.Add(link);coverLinkRenderers.Add(linkRenderer);
             }
             for(int i=0;i<6;i++)
             {
@@ -145,7 +148,7 @@ namespace ProjectDW.Presentation
             float lifetime=(quiet ? .8f : 1.9f)+paint.Power*.3f;
             var tint=Color.Lerp(paint.Color,Palette.Ink,.18f);
             tint.a=(quiet ? .55f : .88f)*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(quiet ? .2f : 1.05f,lifetime,paint.Age)));
-            paint.Block.SetColor("_BaseColor",tint);
+            paint.Block.SetColor(BaseColorId,tint);
             foreach(var renderer in paint.Renderers)if(renderer)renderer.SetPropertyBlock(paint.Block);
             float core=(.45f+paint.Power*.45f)*Mathf.SmoothStep(.3f,1,Mathf.Clamp01(paint.Age/.075f));
             paint.Stains[0].gameObject.SetActive(true);paint.Stains[0].localScale=new Vector3(core,core*.8f,1);
@@ -190,16 +193,23 @@ namespace ProjectDW.Presentation
                 link.localPosition=(a+b)*.5f+Vector3.up*.021f;
                 link.localRotation=Quaternion.Euler(90,0,Mathf.Atan2(d.z,d.x)*Mathf.Rad2Deg);
                 link.localScale=new Vector3(Mathf.Max(.1f,d.magnitude-1.25f),.12f,1);
-                coverBlock.SetColor("_BaseColor",Palette.Alpha(Palette.Gold,.6f));link.GetComponent<MeshRenderer>().SetPropertyBlock(coverBlock);
+                coverBlock.SetColor(BaseColorId,Palette.Alpha(Palette.Gold,.6f));coverLinkRenderers[i].SetPropertyBlock(coverBlock);
             }
             foreach(var paint in floorPaint)if(paint.Root && paint.Root.gameObject.activeSelf)
             {paint.Age+=delta;if(paint.Age>=(paint.Power<=.2f ? .8f : 1.9f)+paint.Power*.3f)paint.Root.gameObject.SetActive(false);else DrawFloorPaint(paint);}
             foreach(var actor in heroes)GroundShadow(actor);
             foreach(var actor in enemyRoots)GroundShadow(actor);
         }
-        static void GroundShadow(Transform actor)
+        void GroundShadow(Transform actor)
         {
-            if(!actor)return;var shadow=actor.Find("Paper shadow");if(!shadow)return;
+            if(!actor)return;
+            // Keep the found shadow instead of a name search every frame; look again if it was destroyed or moved.
+            if(!groundShadows.TryGetValue(actor,out var shadow) || !shadow || shadow.parent!=actor)
+            {
+                shadow=actor.Find("Paper shadow");
+                if(!shadow){groundShadows.Remove(actor);return;}
+                groundShadows[actor]=shadow;
+            }
             shadow.localPosition=new Vector3(0,.012f-actor.localPosition.y,0);
             shadow.localScale=Vector3.one*(1-Mathf.Clamp(actor.localPosition.y,0,.6f)*.3f);
         }

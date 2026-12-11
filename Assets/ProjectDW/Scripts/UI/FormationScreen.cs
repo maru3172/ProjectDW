@@ -235,7 +235,7 @@ namespace ProjectDW.UI
             {
                 var screen=Camera.main.WorldToScreenPoint(stage.PainterClickPosition(i));
                 RectTransformUtility.ScreenPointToLocalPointInRectangle(hudRoot,screen,null,out var local);
-                worldSlots[i].GetComponent<RectTransform>().anchoredPosition=local;
+                ((RectTransform)worldSlots[i].transform).anchoredPosition=local;
                 worldSlots[i].interactable=!ReplacementOpen && !loading;
             }
         }

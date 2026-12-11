@@ -94,7 +94,8 @@ namespace ProjectDW.Combat
         public int MaxHealth { get; }
         public int Health { get; internal set; }
         readonly List<PaintLayer> paintLayers = new List<PaintLayer>();
-        public IReadOnlyList<PaintLayer> PaintLayers => paintLayers.AsReadOnly();
+        readonly IReadOnlyList<PaintLayer> paintLayersView;
+        public IReadOnlyList<PaintLayer> PaintLayers => paintLayersView;
         public Pigment? Paint
         {
             get => paintLayers.Count>0 ? paintLayers[paintLayers.Count-1].Color : (Pigment?)null;
@@ -134,7 +135,7 @@ namespace ProjectDW.Combat
         public int IceArmor { get; internal set; }
         public bool Alive => Health > 0;
         internal EnemyState(string name,int health,bool boss,EnemyTrait trait=EnemyTrait.None,EnemySpecies species=EnemySpecies.Generic)
-        { Name=name; MaxHealth=health; Health=health; IsBoss=boss; Trait=trait; Species=species; }
+        { Name=name; MaxHealth=health; Health=health; IsBoss=boss; Trait=trait; Species=species; paintLayersView=paintLayers.AsReadOnly(); }
     }
 
     public sealed class PainterState
