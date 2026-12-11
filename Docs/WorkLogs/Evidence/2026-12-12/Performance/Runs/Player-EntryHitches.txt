@@ -1,0 +1,10 @@
+PlayerBefore-Run1 bootToFormationS=9.89 battleEntryMs=194.1  over33=0 over16.7=0 same=1
+PlayerBefore-Run2 bootToFormationS=9.53 battleEntryMs=186.1  over33=3 over16.7=3 same=1
+PlayerBefore-Run3 bootToFormationS=9.26 battleEntryMs=190.2  over33=0 over16.7=0 same=1
+PlayerBefore-Run4 bootToFormationS=9.60 battleEntryMs=230.2  over33=0 over16.7=0 same=1
+PlayerBefore-Run5 bootToFormationS=9.30 battleEntryMs=178.2  over33=0 over16.7=0 same=1
+PlayerAfter-Run1 bootToFormationS=9.62 battleEntryMs=212.1  over33=0 over16.7=0 same=1
+PlayerAfter-Run2 bootToFormationS=9.38 battleEntryMs=257.3  over33=0 over16.7=0 same=1
+PlayerAfter-Run3 bootToFormationS=9.94 battleEntryMs=230.9  over33=0 over16.7=0 same=1
+PlayerAfter-Run4 bootToFormationS=9.45 battleEntryMs=198.3  over33=0 over16.7=0 same=1
+PlayerAfter-Run5 bootToFormationS=9.54 battleEntryMs=196.8  over33=2 over16.7=3 same=1

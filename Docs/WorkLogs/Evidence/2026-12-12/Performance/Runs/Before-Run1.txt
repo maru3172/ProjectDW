@@ -1,0 +1,17 @@
+label=Before-Run1 map=MistForest seed=20261211 time=2026-12-12T00:11:22.6476691+09:00 unity=6000.7.0f1 screen=880x397 playerActions=12 phase=Choose round=2
+idle: wallFps=165.0 frames=991 seconds=6.01 mainMs avg=6.042 sd=0.741 median=5.941 p99=8.593 max=19.049 mainFpsAvg=165.5 mainFps1%Low=96.2 gcBytesPerFrame=11264 gcTotal=11162543 samples=991
+  idle.Update.ScriptRunBehaviourUpdate: count=990 frames=991 avg=0.312 p99=0.505 max=0.826 avgInWorst1%=0.307
+  idle.Update.ScriptRunDelayedDynamicFrameRate: count=990 frames=991 avg=0.001 p99=0.002 max=0.002 avgInWorst1%=0.001
+  idle.PreLateUpdate.ScriptRunBehaviourLateUpdate: count=991 frames=991 avg=0.156 p99=0.279 max=0.444 avgInWorst1%=0.150
+  idle.PostLateUpdate.PlayerUpdateCanvases: count=991 frames=991 avg=0.057 p99=0.118 max=0.398 avgInWorst1%=0.058
+  idle.TimeUpdate.WaitForLastPresentationAndUpdateTime: count=990 frames=991 avg=0.044 p99=0.027 max=13.007 avgInWorst1%=3.526
+  idle.GC.Collect: count=2 frames=991 avg=0.011 p99=0.000 max=7.841 avgInWorst1%=1.239
+combat: wallFps=148.8 frames=2981 seconds=20.03 mainMs avg=6.702 sd=0.965 median=6.503 p99=10.007 max=22.744 mainFpsAvg=149.2 mainFps1%Low=87.7 gcBytesPerFrame=12363 gcTotal=36854921 samples=2981
+  combat.Update.ScriptRunBehaviourUpdate: count=2980 frames=2981 avg=0.401 p99=0.716 max=3.708 avgInWorst1%=0.743
+  combat.Update.ScriptRunDelayedDynamicFrameRate: count=2980 frames=2981 avg=0.024 p99=0.627 max=2.986 avgInWorst1%=0.305
+  combat.PreLateUpdate.ScriptRunBehaviourLateUpdate: count=2981 frames=2981 avg=0.176 p99=0.286 max=0.577 avgInWorst1%=0.178
+  combat.PostLateUpdate.PlayerUpdateCanvases: count=2981 frames=2981 avg=0.166 p99=0.601 max=3.088 avgInWorst1%=0.532
+  combat.TimeUpdate.WaitForLastPresentationAndUpdateTime: count=2980 frames=2981 avg=0.054 p99=3.030 max=16.058 avgInWorst1%=2.467
+  combat.GC.Collect: count=5 frames=2981 avg=0.008 p99=0.000 max=7.555 avgInWorst1%=0.668
+preState=안개분사체:54:0;뿌리그루터기:54:0;가시도약충:54:0|루비:24:40;노아:24:10;미루:24:40;소이:24:0
+postState=안개분사체:0:5;뿌리그루터기:13:60;가시도약충:31:55|루비:24:30;노아:24:40;미루:24:40;소이:24:20

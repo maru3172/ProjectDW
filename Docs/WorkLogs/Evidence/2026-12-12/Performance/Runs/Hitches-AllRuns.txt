@@ -1,0 +1,17 @@
+Trial-Run1      idle>50ms=9 combat>50ms=57 | idle>33ms=9 combat>33ms=71
+Before-Run1     idle>50ms=0 combat>50ms=0 | idle>33ms=0 combat>33ms=0
+Before-Run2     idle>50ms=0 combat>50ms=0 | idle>33ms=0 combat>33ms=0
+Before-Run3     idle>50ms=0 combat>50ms=0 | idle>33ms=0 combat>33ms=0
+Before-Run4     idle>50ms=0 combat>50ms=0 | idle>33ms=0 combat>33ms=0
+Before-Run5     idle>50ms=0 combat>50ms=0 | idle>33ms=0 combat>33ms=0
+After-Run1      idle>50ms=2 combat>50ms=205 | idle>33ms=2 combat>33ms=248
+After-Run2      idle>50ms=9 combat>50ms=0 | idle>33ms=9 combat>33ms=0
+After-Run3      idle>50ms=0 combat>50ms=0 | idle>33ms=0 combat>33ms=0
+After-Run4      idle>50ms=0 combat>50ms=0 | idle>33ms=0 combat>33ms=0
+After-Run5      idle>50ms=0 combat>50ms=0 | idle>33ms=0 combat>33ms=0
+VSyncOff-Run1   idle>50ms=0 combat>50ms=0 | idle>33ms=0 combat>33ms=0
+VSyncOff-Run2   idle>50ms=0 combat>50ms=0 | idle>33ms=0 combat>33ms=0
+VSyncOff-Run3   idle>50ms=0 combat>50ms=0 | idle>33ms=0 combat>33ms=0
+VSyncOff-Run4   idle>50ms=0 combat>50ms=0 | idle>33ms=0 combat>33ms=0
+PlayEntry-Run1  idle>50ms=0 combat>50ms=0 | idle>33ms=0 combat>33ms=0
+PlayEntry-Run2  idle>50ms=0 combat>50ms=0 | idle>33ms=0 combat>33ms=0

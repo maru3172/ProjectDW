@@ -1,0 +1,4 @@
+label=Before-Entry2 time=2026-12-12T00:43:10.7215565+09:00 unity=6000.7.0f1
+MistForest.enterBattle: wallMs=342.0 frames=2 longestFramesMs=6.4/0.0
+Snowfield.enterBattle: wallMs=259.8 frames=2 longestFramesMs=7.4/0.0
+Village.enterBattle: wallMs=229.9 frames=2 longestFramesMs=5.7/0.0

@@ -1,0 +1,17 @@
+label=VSyncOn-Run1 vSync=1 map=MistForest seed=20261211 time=2026-12-12T00:34:00.9690951+09:00 unity=6000.7.0f1 screen=880x397 playerActions=12 phase=Choose round=2
+idle: wallFps=177.8 frames=1069 seconds=6.01 mainMs avg=5.605 sd=0.718 median=5.507 p99=7.233 max=21.931 mainFpsAvg=178.4 mainFps1%Low=102.5 gcBytesPerFrame=9653 gcTotal=10319326 samples=1069 hitchesOver50ms=0
+  idle.Update.ScriptRunBehaviourUpdate: count=1068 frames=1069 avg=0.278 p99=0.365 max=0.503 avgInWorst1%=0.266
+  idle.Update.ScriptRunDelayedDynamicFrameRate: count=1068 frames=1069 avg=0.001 p99=0.002 max=0.002 avgInWorst1%=0.000
+  idle.PreLateUpdate.ScriptRunBehaviourLateUpdate: count=1069 frames=1069 avg=0.148 p99=0.221 max=0.420 avgInWorst1%=0.136
+  idle.PostLateUpdate.PlayerUpdateCanvases: count=1069 frames=1069 avg=0.052 p99=0.102 max=0.331 avgInWorst1%=0.051
+  idle.TimeUpdate.WaitForLastPresentationAndUpdateTime: count=1068 frames=1069 avg=0.037 p99=0.016 max=15.890 avgInWorst1%=3.122
+  idle.GC.Collect: count=2 frames=1069 avg=0.010 p99=0.000 max=7.972 avgInWorst1%=1.113
+combat: wallFps=161.4 frames=3237 seconds=20.06 mainMs avg=6.180 sd=0.857 median=5.984 p99=8.862 max=24.548 mainFpsAvg=161.8 mainFps1%Low=94.6 gcBytesPerFrame=11036 gcTotal=35724548 samples=3237 hitchesOver50ms=0
+  combat.Update.ScriptRunBehaviourUpdate: count=3236 frames=3237 avg=0.364 p99=0.648 max=1.954 avgInWorst1%=0.533
+  combat.Update.ScriptRunDelayedDynamicFrameRate: count=3236 frames=3237 avg=0.022 p99=0.485 max=2.275 avgInWorst1%=0.401
+  combat.PreLateUpdate.ScriptRunBehaviourLateUpdate: count=3237 frames=3237 avg=0.164 p99=0.239 max=0.410 avgInWorst1%=0.164
+  combat.PostLateUpdate.PlayerUpdateCanvases: count=3237 frames=3237 avg=0.152 p99=0.542 max=2.049 avgInWorst1%=0.519
+  combat.TimeUpdate.WaitForLastPresentationAndUpdateTime: count=3236 frames=3237 avg=0.029 p99=0.024 max=15.421 avgInWorst1%=2.082
+  combat.GC.Collect: count=4 frames=3237 avg=0.007 p99=0.000 max=8.208 avgInWorst1%=0.707
+preState=안개분사체:54:0;뿌리그루터기:54:0;가시도약충:54:0|루비:24:40;노아:24:10;미루:24:40;소이:24:0
+postState=안개분사체:0:5;뿌리그루터기:13:60;가시도약충:31:55|루비:24:30;노아:24:40;미루:24:40;소이:24:20

@@ -1,0 +1,17 @@
+label=PlayerBefore-Run4 player=true bootToFormationS=9.60 battleEntryMs=230.2 refreshHz=165 fullScreenMode=Windowed vSync=0 map=MistForest seed=20261211 time=2026-12-12T01:27:50.2943805+09:00 unity=6000.7.0f1 screen=1920x1080 playerActions=12 phase=Choose round=2
+idle: wallFps=399.7 frames=2399 seconds=6.00 mainMs avg=2.493 sd=0.369 median=2.430 p99=3.471 max=8.550 mainFpsAvg=401.1 mainFps1%Low=243.4 gcBytesPerFrame=2340 gcTotal=5614437 samples=2399 hitchesOver50ms=0
+  idle.Update.ScriptRunBehaviourUpdate: count=2398 frames=2399 avg=0.208 p99=0.293 max=0.484 avgInWorst1%=0.236
+  idle.Update.ScriptRunDelayedDynamicFrameRate: count=2398 frames=2399 avg=0.000 p99=0.001 max=0.002 avgInWorst1%=0.000
+  idle.PreLateUpdate.ScriptRunBehaviourLateUpdate: count=2399 frames=2399 avg=0.105 p99=0.155 max=0.291 avgInWorst1%=0.110
+  idle.PostLateUpdate.PlayerUpdateCanvases: count=2399 frames=2399 avg=0.041 p99=0.077 max=0.172 avgInWorst1%=0.044
+  idle.TimeUpdate.WaitForLastPresentationAndUpdateTime: count=2399 frames=2399 avg=0.171 p99=1.172 max=5.929 avgInWorst1%=1.091
+  idle.GC.Collect: count=2 frames=2399 avg=0.003 p99=0.000 max=4.649 avgInWorst1%=0.337
+combat: wallFps=358.5 frames=7105 seconds=19.82 mainMs avg=2.780 sd=0.400 median=2.737 p99=3.832 max=8.499 mainFpsAvg=359.7 mainFps1%Low=215.6 gcBytesPerFrame=2630 gcTotal=18683122 samples=7105 hitchesOver50ms=0
+  combat.Update.ScriptRunBehaviourUpdate: count=7104 frames=7105 avg=0.279 p99=0.509 max=1.717 avgInWorst1%=0.450
+  combat.Update.ScriptRunDelayedDynamicFrameRate: count=7104 frames=7105 avg=0.013 p99=0.036 max=1.814 avgInWorst1%=0.290
+  combat.PreLateUpdate.ScriptRunBehaviourLateUpdate: count=7105 frames=7105 avg=0.125 p99=0.197 max=0.427 avgInWorst1%=0.145
+  combat.PostLateUpdate.PlayerUpdateCanvases: count=7105 frames=7105 avg=0.121 p99=0.322 max=2.349 avgInWorst1%=0.481
+  combat.TimeUpdate.WaitForLastPresentationAndUpdateTime: count=7105 frames=7105 avg=0.129 p99=1.034 max=5.755 avgInWorst1%=0.464
+  combat.GC.Collect: count=4 frames=7105 avg=0.002 p99=0.000 max=4.842 avgInWorst1%=0.217
+preState=안개분사체:54:0;뿌리그루터기:54:0;가시도약충:54:0|루비:24:40;노아:24:10;미루:24:40;소이:24:0
+postState=안개분사체:0:5;뿌리그루터기:13:60;가시도약충:31:55|루비:24:30;노아:24:40;미루:24:40;소이:24:20

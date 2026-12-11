@@ -1,0 +1,17 @@
+label=After-Run3 map=MistForest seed=20261211 time=2026-12-12T00:29:45.6837901+09:00 unity=6000.7.0f1 screen=880x397 playerActions=12 phase=Choose round=2
+idle: wallFps=171.9 frames=1033 seconds=6.01 mainMs avg=5.797 sd=0.804 median=5.714 p99=7.696 max=21.409 mainFpsAvg=172.5 mainFps1%Low=96.1 gcBytesPerFrame=9662 gcTotal=9981341 samples=1033
+  idle.Update.ScriptRunBehaviourUpdate: count=1032 frames=1033 avg=0.278 p99=0.400 max=0.606 avgInWorst1%=0.263
+  idle.Update.ScriptRunDelayedDynamicFrameRate: count=1032 frames=1033 avg=0.001 p99=0.002 max=0.023 avgInWorst1%=0.001
+  idle.PreLateUpdate.ScriptRunBehaviourLateUpdate: count=1033 frames=1033 avg=0.151 p99=0.214 max=0.377 avgInWorst1%=0.144
+  idle.PostLateUpdate.PlayerUpdateCanvases: count=1033 frames=1033 avg=0.053 p99=0.096 max=0.218 avgInWorst1%=0.053
+  idle.TimeUpdate.WaitForLastPresentationAndUpdateTime: count=1032 frames=1033 avg=0.063 p99=1.627 max=15.553 avgInWorst1%=3.840
+  idle.GC.Collect: count=2 frames=1033 avg=0.011 p99=0.000 max=8.173 avgInWorst1%=1.136
+combat: wallFps=156.2 frames=3134 seconds=20.06 mainMs avg=6.384 sd=0.927 median=6.156 p99=9.437 max=22.937 mainFpsAvg=156.6 mainFps1%Low=91.4 gcBytesPerFrame=11092 gcTotal=34761100 samples=3134
+  combat.Update.ScriptRunBehaviourUpdate: count=3133 frames=3134 avg=0.370 p99=0.668 max=2.171 avgInWorst1%=0.627
+  combat.Update.ScriptRunDelayedDynamicFrameRate: count=3133 frames=3134 avg=0.023 p99=0.533 max=3.237 avgInWorst1%=0.471
+  combat.PreLateUpdate.ScriptRunBehaviourLateUpdate: count=3134 frames=3134 avg=0.170 p99=0.264 max=0.494 avgInWorst1%=0.175
+  combat.PostLateUpdate.PlayerUpdateCanvases: count=3134 frames=3134 avg=0.159 p99=0.621 max=2.883 avgInWorst1%=0.565
+  combat.TimeUpdate.WaitForLastPresentationAndUpdateTime: count=3133 frames=3134 avg=0.029 p99=0.027 max=13.953 avgInWorst1%=1.465
+  combat.GC.Collect: count=4 frames=3134 avg=0.008 p99=0.000 max=8.931 avgInWorst1%=0.658
+preState=안개분사체:54:0;뿌리그루터기:54:0;가시도약충:54:0|루비:24:40;노아:24:10;미루:24:40;소이:24:0
+postState=안개분사체:0:5;뿌리그루터기:13:60;가시도약충:31:55|루비:24:30;노아:24:40;미루:24:40;소이:24:20

@@ -1,0 +1,17 @@
+label=After-Run5 map=MistForest seed=20261211 time=2026-12-12T00:31:13.7230603+09:00 unity=6000.7.0f1 screen=880x397 playerActions=12 phase=Choose round=2
+idle: wallFps=190.6 frames=1144 seconds=6.00 mainMs avg=5.230 sd=0.653 median=5.133 p99=6.831 max=19.041 mainFpsAvg=191.2 mainFps1%Low=108.0 gcBytesPerFrame=9612 gcTotal=10995750 samples=1144
+  idle.Update.ScriptRunBehaviourUpdate: count=1143 frames=1144 avg=0.259 p99=0.352 max=0.553 avgInWorst1%=0.249
+  idle.Update.ScriptRunDelayedDynamicFrameRate: count=1143 frames=1144 avg=0.001 p99=0.002 max=0.013 avgInWorst1%=0.000
+  idle.PreLateUpdate.ScriptRunBehaviourLateUpdate: count=1144 frames=1144 avg=0.140 p99=0.199 max=0.855 avgInWorst1%=0.125
+  idle.PostLateUpdate.PlayerUpdateCanvases: count=1144 frames=1144 avg=0.049 p99=0.088 max=0.140 avgInWorst1%=0.047
+  idle.TimeUpdate.WaitForLastPresentationAndUpdateTime: count=1143 frames=1144 avg=0.079 p99=2.028 max=13.268 avgInWorst1%=3.731
+  idle.GC.Collect: count=2 frames=1144 avg=0.009 p99=0.000 max=7.201 avgInWorst1%=0.943
+combat: wallFps=168.5 frames=3375 seconds=20.03 mainMs avg=5.919 sd=0.873 median=5.693 p99=8.902 max=19.578 mainFpsAvg=168.9 mainFps1%Low=96.2 gcBytesPerFrame=10995 gcTotal=37108419 samples=3375
+  combat.Update.ScriptRunBehaviourUpdate: count=3374 frames=3375 avg=0.350 p99=0.626 max=1.632 avgInWorst1%=0.573
+  combat.Update.ScriptRunDelayedDynamicFrameRate: count=3374 frames=3375 avg=0.021 p99=0.458 max=4.171 avgInWorst1%=0.360
+  combat.PreLateUpdate.ScriptRunBehaviourLateUpdate: count=3375 frames=3375 avg=0.158 p99=0.228 max=0.410 avgInWorst1%=0.156
+  combat.PostLateUpdate.PlayerUpdateCanvases: count=3375 frames=3375 avg=0.145 p99=0.495 max=1.882 avgInWorst1%=0.442
+  combat.TimeUpdate.WaitForLastPresentationAndUpdateTime: count=3374 frames=3375 avg=0.057 p99=1.387 max=13.478 avgInWorst1%=1.936
+  combat.GC.Collect: count=4 frames=3375 avg=0.006 p99=0.000 max=7.560 avgInWorst1%=0.639
+preState=안개분사체:54:0;뿌리그루터기:54:0;가시도약충:54:0|루비:24:40;노아:24:10;미루:24:40;소이:24:0
+postState=안개분사체:0:5;뿌리그루터기:13:60;가시도약충:31:55|루비:24:30;노아:24:40;미루:24:40;소이:24:20

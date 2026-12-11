@@ -1,0 +1,5 @@
+label=Before-Unstaged map=MistForest seed=20261211 time=2026-12-12T00:10:03.7379317+09:00 unity=6000.7.0f1 screen=880x397 playerActions=12 phase=Choose round=2
+idle: wallFps=166.9 frames=1003 seconds=6.01 mainMs avg=5.972 sd=0.774 median=5.853 p99=8.664 max=21.902 mainFpsAvg=167.5 mainFps1%Low=96.6 gcBytesPerFrame=11309 gcTotal=11343067 samples=1003
+combat: wallFps=149.4 frames=2995 seconds=20.05 mainMs avg=6.679 sd=0.945 median=6.469 p99=9.694 max=21.557 mainFpsAvg=149.7 mainFps1%Low=88.2 gcBytesPerFrame=12230 gcTotal=36630289 samples=2995
+preState=안개분사체:54:0;뿌리그루터기:54:0;가시도약충:54:0|루비:24:40;노아:24:10;미루:24:40;소이:24:0
+postState=안개분사체:0:5;뿌리그루터기:13:60;가시도약충:31:55|루비:24:30;노아:24:40;미루:24:40;소이:24:20

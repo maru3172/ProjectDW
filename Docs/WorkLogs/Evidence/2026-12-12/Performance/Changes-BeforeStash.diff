@@ -1,0 +1,274 @@
+diff --git a/Assets/ProjectDW/Scripts/Combat/CombatController.cs b/Assets/ProjectDW/Scripts/Combat/CombatController.cs
+index 0a2fd59..c124153 100644
+--- a/Assets/ProjectDW/Scripts/Combat/CombatController.cs
++++ b/Assets/ProjectDW/Scripts/Combat/CombatController.cs
+@@ -566,16 +566,28 @@ void Refresh()
+             if(stage) stage.ShowEnemyHealth(Model);
+             Changed?.Invoke();
+         }
++        // Synthesis is deterministic, so each waveform is generated once per session and reused by later battles.
++        // Clips are still created per battle and destroyed in OnDestroy as before; only the sample data is shared.
++        static readonly Dictionary<string,float[]> synthesizedSamples=new Dictionary<string,float[]>();
++        AudioClip CreateClip(string label,string key,int rate,Func<float[]> synthesize)
++        {
++            if(!synthesizedSamples.TryGetValue(key,out var samples)) synthesizedSamples[key]=samples=synthesize();
++            var clip=AudioClip.Create(label,samples.Length,1,rate,false); clip.SetData(samples,0); clips.Add(clip); return clip;
++        }
+         AudioClip Tone(string label,float frequency,float seconds,float endFrequency=0)
+         {
+-            const int rate=22050; int count=(int)(seconds*rate); var samples=new float[count]; double phase=0;
+-            for(int i=0;i<count;i++)
++            const int rate=22050;
++            return CreateClip(label,$"tone|{label}|{frequency}|{seconds}|{endFrequency}",rate,()=>
+             {
+-                float t=i/(float)rate; float f=Mathf.Lerp(frequency,endFrequency>0?endFrequency:frequency,i/(float)count);
+-                phase+=f/rate*Math.PI*2; float edge=Mathf.Min(1,Mathf.Min(t/.005f,(seconds-t)/.012f));
+-                samples[i]=(float)Math.Sin(phase)*edge*Mathf.Exp(-t*6)*.22f;
+-            }
+-            var clip=AudioClip.Create(label,count,1,rate,false); clip.SetData(samples,0); clips.Add(clip); return clip;
++                int count=(int)(seconds*rate); var samples=new float[count]; double phase=0;
++                for(int i=0;i<count;i++)
++                {
++                    float t=i/(float)rate; float f=Mathf.Lerp(frequency,endFrequency>0?endFrequency:frequency,i/(float)count);
++                    phase+=f/rate*Math.PI*2; float edge=Mathf.Min(1,Mathf.Min(t/.005f,(seconds-t)/.012f));
++                    samples[i]=(float)Math.Sin(phase)*edge*Mathf.Exp(-t*6)*.22f;
++                }
++                return samples;
++            });
+         }
+         void CreateAudio()
+         {
+@@ -590,31 +602,39 @@ void CreateAudio()
+             blockHit=PaintSound("Paint deflection tap",.14f,8,.8f);
+             parrySnap=PaintSound("Wet brush rebound",.16f,9,1.05f);
+             ambient=gameObject.AddComponent<AudioSource>(); ambient.playOnAwake=false; ambient.loop=true; ambient.volume=.12f;
+-            const int rate=22050; var samples=new float[rate*8]; var random=new System.Random(47); float noise=0;
+-            for(int i=0;i<samples.Length;i++)
++            const int rate=22050;
++            var bed=CreateClip("Forest wind","bed|Forest wind",rate,()=>
+             {
+-                noise=Mathf.Clamp(noise+((float)random.NextDouble()*2-1)*.035f,-1,1)*.995f;
+-                float edge=Mathf.Min(1,Mathf.Min(i/(rate*.005f),(samples.Length-1-i)/(rate*.005f)));
+-                samples[i]=noise*edge*.4f;
+-            }
+-            var bed=AudioClip.Create("Forest wind",samples.Length,1,rate,false); bed.SetData(samples,0); clips.Add(bed);
++                var samples=new float[rate*8]; var random=new System.Random(47); float noise=0;
++                for(int i=0;i<samples.Length;i++)
++                {
++                    noise=Mathf.Clamp(noise+((float)random.NextDouble()*2-1)*.035f,-1,1)*.995f;
++                    float edge=Mathf.Min(1,Mathf.Min(i/(rate*.005f),(samples.Length-1-i)/(rate*.005f)));
++                    samples[i]=noise*edge*.4f;
++                }
++                return samples;
++            });
+             ambient.clip=bed; ambient.Play();
+         }
+         AudioClip PaintSound(string label,float duration,int seed,float weight,bool dense=false)
+         {
+-            const int rate=22050;var samples=new float[Mathf.CeilToInt(duration*rate)];var random=new System.Random(4927+seed*173);
+-            float filtered=0;double phase=0;
+-            for(int i=0;i<samples.Length;i++)
++            const int rate=22050;
++            return CreateClip(label,$"paint|{label}|{duration}|{seed}|{weight}|{dense}",rate,()=>
+             {
+-                float t=i/(float)rate,u=t/duration,white=(float)random.NextDouble()*2-1;
+-                filtered=Mathf.Lerp(filtered,white,dense ? .25f : .32f);phase+=Mathf.Lerp(dense ? 110 : 155,dense ? 32 : 48,u)/rate*Math.PI*2;
+-                float thud=(float)Math.Sin(phase)*Mathf.Exp(-t*(dense ? 24 : 35))*(dense ? .27f : .19f);
+-                float wet=filtered*Mathf.Exp(-t*19)*(.26f+.06f*Mathf.Sin(t*130));
+-                float bristle=white*Mathf.Exp(-t*11)*.045f;
+-                float edge=Mathf.Clamp01(Mathf.Min(t/.005f,(duration-t)/.012f));
+-                samples[i]=Mathf.Clamp((thud+wet+bristle)*edge*weight,-.32f,.32f);
+-            }
+-            var clip=AudioClip.Create(label,samples.Length,1,rate,false);clip.SetData(samples,0);clips.Add(clip);return clip;
++                var samples=new float[Mathf.CeilToInt(duration*rate)];var random=new System.Random(4927+seed*173);
++                float filtered=0;double phase=0;
++                for(int i=0;i<samples.Length;i++)
++                {
++                    float t=i/(float)rate,u=t/duration,white=(float)random.NextDouble()*2-1;
++                    filtered=Mathf.Lerp(filtered,white,dense ? .25f : .32f);phase+=Mathf.Lerp(dense ? 110 : 155,dense ? 32 : 48,u)/rate*Math.PI*2;
++                    float thud=(float)Math.Sin(phase)*Mathf.Exp(-t*(dense ? 24 : 35))*(dense ? .27f : .19f);
++                    float wet=filtered*Mathf.Exp(-t*19)*(.26f+.06f*Mathf.Sin(t*130));
++                    float bristle=white*Mathf.Exp(-t*11)*.045f;
++                    float edge=Mathf.Clamp01(Mathf.Min(t/.005f,(duration-t)/.012f));
++                    samples[i]=Mathf.Clamp((thud+wet+bristle)*edge*weight,-.32f,.32f);
++                }
++                return samples;
++            });
+         }
+         void PlayImpact(TurnResult result,bool finishing=true)
+         {
+diff --git a/Assets/ProjectDW/Scripts/Combat/Expedition.cs b/Assets/ProjectDW/Scripts/Combat/Expedition.cs
+index 5666606..d34f852 100644
+--- a/Assets/ProjectDW/Scripts/Combat/Expedition.cs
++++ b/Assets/ProjectDW/Scripts/Combat/Expedition.cs
+@@ -94,7 +94,8 @@ public sealed class EnemyState
+         public int MaxHealth { get; }
+         public int Health { get; internal set; }
+         readonly List<PaintLayer> paintLayers = new List<PaintLayer>();
+-        public IReadOnlyList<PaintLayer> PaintLayers => paintLayers.AsReadOnly();
++        readonly IReadOnlyList<PaintLayer> paintLayersView;
++        public IReadOnlyList<PaintLayer> PaintLayers => paintLayersView;
+         public Pigment? Paint
+         {
+             get => paintLayers.Count>0 ? paintLayers[paintLayers.Count-1].Color : (Pigment?)null;
+@@ -134,7 +135,7 @@ internal void AddPaint(Pigment color,double percent)
+         public int IceArmor { get; internal set; }
+         public bool Alive => Health > 0;
+         internal EnemyState(string name,int health,bool boss,EnemyTrait trait=EnemyTrait.None,EnemySpecies species=EnemySpecies.Generic)
+-        { Name=name; MaxHealth=health; Health=health; IsBoss=boss; Trait=trait; Species=species; }
++        { Name=name; MaxHealth=health; Health=health; IsBoss=boss; Trait=trait; Species=species; paintLayersView=paintLayers.AsReadOnly(); }
+     }
+ 
+     public sealed class PainterState
+diff --git a/Assets/ProjectDW/Scripts/Presentation/BattleStage.Spatial.cs b/Assets/ProjectDW/Scripts/Presentation/BattleStage.Spatial.cs
+index 58ffe0e..fe11cd6 100644
+--- a/Assets/ProjectDW/Scripts/Presentation/BattleStage.Spatial.cs
++++ b/Assets/ProjectDW/Scripts/Presentation/BattleStage.Spatial.cs
+@@ -20,13 +20,15 @@ sealed class FloorPaint
+         }
+         readonly List<FloorPaint> floorPaint=new List<FloorPaint>(6);
+         readonly List<Transform> coverLinks=new List<Transform>(3);
++        readonly List<MeshRenderer> coverLinkRenderers=new List<MeshRenderer>(3);
++        readonly Dictionary<Transform,Transform> groundShadows=new Dictionary<Transform,Transform>();
+         MaterialPropertyBlock coverBlock;
+         int nextFloorPaint;
+         bool spatialCameraReady;
+         static readonly Vector3 SpatialFocus=new Vector3(.05f,.72f,.35f);
+ 
+         void ResetSpatialStage()
+-        {floorPaint.Clear();coverLinks.Clear();nextFloorPaint=0;spatialCameraReady=false;}
++        {floorPaint.Clear();coverLinks.Clear();coverLinkRenderers.Clear();groundShadows.Clear();nextFloorPaint=0;spatialCameraReady=false;}
+ 
+         // Compose the existing Cinemachine shot; the Brain remains the owner of the output camera.
+         public void UpdateSpatialCamera(CinemachineCamera rig,CombatModel model,bool immediate=false)
+@@ -94,7 +96,8 @@ void BuildSpatialStage()
+             for(int i=0;i<3;i++)
+             {
+                 var link=PaintStamp("Enemy cover link "+i,pool,Vector3.zero,Vector2.one,Palette.Paper,2);
+-                link.GetComponent<MeshRenderer>().sharedMaterial=floorMaterial;link.gameObject.SetActive(false);coverLinks.Add(link);
++                var linkRenderer=link.GetComponent<MeshRenderer>();
++                linkRenderer.sharedMaterial=floorMaterial;link.gameObject.SetActive(false);coverLinks.Add(link);coverLinkRenderers.Add(linkRenderer);
+             }
+             for(int i=0;i<6;i++)
+             {
+@@ -145,7 +148,7 @@ void DrawFloorPaint(FloorPaint paint)
+             float lifetime=(quiet ? .8f : 1.9f)+paint.Power*.3f;
+             var tint=Color.Lerp(paint.Color,Palette.Ink,.18f);
+             tint.a=(quiet ? .55f : .88f)*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(quiet ? .2f : 1.05f,lifetime,paint.Age)));
+-            paint.Block.SetColor("_BaseColor",tint);
++            paint.Block.SetColor(BaseColorId,tint);
+             foreach(var renderer in paint.Renderers)if(renderer)renderer.SetPropertyBlock(paint.Block);
+             float core=(.45f+paint.Power*.45f)*Mathf.SmoothStep(.3f,1,Mathf.Clamp01(paint.Age/.075f));
+             paint.Stains[0].gameObject.SetActive(true);paint.Stains[0].localScale=new Vector3(core,core*.8f,1);
+@@ -190,16 +193,23 @@ void TickSpatialStage(float delta)
+                 link.localPosition=(a+b)*.5f+Vector3.up*.021f;
+                 link.localRotation=Quaternion.Euler(90,0,Mathf.Atan2(d.z,d.x)*Mathf.Rad2Deg);
+                 link.localScale=new Vector3(Mathf.Max(.1f,d.magnitude-1.25f),.12f,1);
+-                coverBlock.SetColor("_BaseColor",Palette.Alpha(Palette.Gold,.6f));link.GetComponent<MeshRenderer>().SetPropertyBlock(coverBlock);
++                coverBlock.SetColor(BaseColorId,Palette.Alpha(Palette.Gold,.6f));coverLinkRenderers[i].SetPropertyBlock(coverBlock);
+             }
+             foreach(var paint in floorPaint)if(paint.Root && paint.Root.gameObject.activeSelf)
+             {paint.Age+=delta;if(paint.Age>=(paint.Power<=.2f ? .8f : 1.9f)+paint.Power*.3f)paint.Root.gameObject.SetActive(false);else DrawFloorPaint(paint);}
+             foreach(var actor in heroes)GroundShadow(actor);
+             foreach(var actor in enemyRoots)GroundShadow(actor);
+         }
+-        static void GroundShadow(Transform actor)
++        void GroundShadow(Transform actor)
+         {
+-            if(!actor)return;var shadow=actor.Find("Paper shadow");if(!shadow)return;
++            if(!actor)return;
++            // Keep the found shadow instead of a name search every frame; look again if it was destroyed or moved.
++            if(!groundShadows.TryGetValue(actor,out var shadow) || !shadow || shadow.parent!=actor)
++            {
++                shadow=actor.Find("Paper shadow");
++                if(!shadow){groundShadows.Remove(actor);return;}
++                groundShadows[actor]=shadow;
++            }
+             shadow.localPosition=new Vector3(0,.012f-actor.localPosition.y,0);
+             shadow.localScale=Vector3.one*(1-Mathf.Clamp(actor.localPosition.y,0,.6f)*.3f);
+         }
+diff --git a/Assets/ProjectDW/Scripts/Presentation/BattleStage.cs b/Assets/ProjectDW/Scripts/Presentation/BattleStage.cs
+index fdbdb16..85a8c16 100644
+--- a/Assets/ProjectDW/Scripts/Presentation/BattleStage.cs
++++ b/Assets/ProjectDW/Scripts/Presentation/BattleStage.cs
+@@ -60,6 +60,8 @@ public static Color ReactionColor(MixReaction reaction)
+     [ExecuteAlways, DisallowMultipleComponent]
+     public sealed partial class BattleStage : MonoBehaviour
+     {
++        static readonly int BaseColorId=Shader.PropertyToID("_BaseColor");
++        static readonly Color WhitePigmentInk=Palette.Hex("#D8C9B3"), FadedPigmentInk=Palette.Hex("#A39AA6");
+         [SerializeField] Camera stageCamera;
+         [SerializeField] Material paperMaterial;
+         [SerializeField] MapId map;
+@@ -712,7 +714,11 @@ void UpdatePaintVisuals(float clock)
+                             if(previewReaction.BaseColor==mark.Color) amount+=(float)previewReaction.BaseRatio*previewFill;
+                             if(previewReaction.FinishColor==mark.Color) amount+=(float)previewReaction.FinishRatio*previewFill;
+                         }
+-                        else foreach(var layer in target.PaintLayers) if(layer.Color==mark.Color) amount+=(float)(layer.Percent/100);
++                        else
++                        {
++                            var layers=target.PaintLayers;
++                            for(int l=0;l<layers.Count;l++) if(layers[l].Color==mark.Color) amount+=(float)(layers[l].Percent/100);
++                        }
+                     }
+                     if(amount>mark.LastAmount+.001f)mark.WetAge=0;
+                     else mark.WetAge+=Time.unscaledDeltaTime;
+@@ -723,7 +729,7 @@ void UpdatePaintVisuals(float clock)
+                     var pigmentColor=Palette.PigmentColor(mark.Color);
+                     var pale=Color.Lerp(Palette.Paper,pigmentColor,.8f);
+                     var dense=Color.Lerp(pigmentColor,Palette.Ink,mark.Color==Pigment.White ? .16f : .28f);
+-                    mark.Material.SetColor("_BaseColor",Color.Lerp(pale,dense,Mathf.SmoothStep(0,1,mark.Amount)));
++                    mark.Material.SetColor(BaseColorId,Color.Lerp(pale,dense,Mathf.SmoothStep(0,1,mark.Amount)));
+                     mark.Root.localScale=Vector3.one*(.45f+.85f*Mathf.Sqrt(mark.Amount));
+                     float flow=Mathf.SmoothStep(0,1,Mathf.Clamp01(mark.WetAge/.8f));
+                     for(int run=0;run<mark.Runs.Count;run++)
+@@ -736,9 +742,9 @@ void UpdatePaintVisuals(float clock)
+                 var pigment=Palette.PigmentColor(visual.Color);
+                 Color.RGBToHSV(pigment,out float h,out float saturation,out float value);
+                 var rich=Color.HSVToRGB(h,Mathf.Min(.72f,saturation*1.25f),Mathf.Min(.88f,value));
+-                if(visual.Color==Pigment.White) rich=Palette.Hex("#D8C9B3");
+-                var ink=Color.Lerp(Palette.Hex("#A39AA6"),rich,.2f+.8f*density);
+-                visual.Material.SetColor("_BaseColor",ink);
++                if(visual.Color==Pigment.White) rich=WhitePigmentInk;
++                var ink=Color.Lerp(FadedPigmentInk,rich,.2f+.8f*density);
++                visual.Material.SetColor(BaseColorId,ink);
+                 visual.Ring.gameObject.SetActive(density>.005f && target.Alive && !hidden);
+                 if(Mathf.Abs(previous-density)>.0001f)
+                     visual.Ring.localScale=new Vector3(1.45f,.9f,1)*(.65f+.65f*density);
+@@ -1157,7 +1163,7 @@ void ShadePainter(int index,bool inactive,float delta)
+             for(int r=0;r<shade.Renderers.Length;r++)if(shade.Renderers[r])
+             {
+                 shade.Renderers[r].GetPropertyBlock(shade.Block);
+-                shade.Block.SetColor("_BaseColor",Color.Lerp(shade.Colors[r],Palette.Ink,shade.Amount));
++                shade.Block.SetColor(BaseColorId,Color.Lerp(shade.Colors[r],Palette.Ink,shade.Amount));
+                 shade.Renderers[r].SetPropertyBlock(shade.Block);
+             }
+         }
+@@ -1670,12 +1676,12 @@ public IEnumerator PlayPlayerEffect(TurnResult result, bool applyPaint = true, d
+                     wetPaintMaterial=new Material(PaintMat(color)) { name="Wet paint blend", hideFlags=HideFlags.DontSave };
+                     owned.Add(wetPaintMaterial);
+                 }
+-                if(wetPaintMaterial && result.Recipe!=null) wetPaintMaterial.SetColor("_BaseColor",startingColor);
++                if(wetPaintMaterial && result.Recipe!=null) wetPaintMaterial.SetColor(BaseColorId,startingColor);
+                 if(applyPaint) foreach (var spot in paintSpots) { ColorEffect(spot, result.Recipe!=null ? wetPaintMaterial : paintMaterial); spot.localScale=Vector3.one*.25f; }
+                 foreach (var drop in droplets) ColorEffect(drop, paintMaterial);
+                 yield return Animate(result.Recipe != null ? .43f : .32f, t =>
+                 {
+-                    if(result.Recipe!=null) wetPaintMaterial.SetColor("_BaseColor",Color.Lerp(startingColor,color,Mathf.Clamp01(t*3)));
++                    if(result.Recipe!=null) wetPaintMaterial.SetColor(BaseColorId,Color.Lerp(startingColor,color,Mathf.Clamp01(t*3)));
+                     // A wet dab spreads across the silhouette, then settles into the new pigment.
+                     if(applyPaint) foreach(var spot in paintSpots)
+                     {
+diff --git a/Assets/ProjectDW/Scripts/UI/FormationScreen.cs b/Assets/ProjectDW/Scripts/UI/FormationScreen.cs
+index 6705c20..91d153a 100644
+--- a/Assets/ProjectDW/Scripts/UI/FormationScreen.cs
++++ b/Assets/ProjectDW/Scripts/UI/FormationScreen.cs
+@@ -235,7 +235,7 @@ void LateUpdate()
+             {
+                 var screen=Camera.main.WorldToScreenPoint(stage.PainterClickPosition(i));
+                 RectTransformUtility.ScreenPointToLocalPointInRectangle(hudRoot,screen,null,out var local);
+-                worldSlots[i].GetComponent<RectTransform>().anchoredPosition=local;
++                ((RectTransform)worldSlots[i].transform).anchoredPosition=local;
+                 worldSlots[i].interactable=!ReplacementOpen && !loading;
+             }
+         }
