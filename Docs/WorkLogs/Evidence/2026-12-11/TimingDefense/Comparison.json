@@ -1,0 +1,16 @@
+{
+  "baseCommit": "2e97bff3e102d1bb07153ded47288a82379ac8fa",
+  "samplesPerVersion": 601,
+  "inputGrid": "offset -300..300ms,1ms increments,contact1sec",
+  "perfect": {
+    "before": 131,
+    "after": 201,
+    "delta": 70
+  },
+  "allSuccessful": {
+    "before": 240,
+    "after": 360,
+    "delta": 120
+  },
+  "interpretation": "Deterministic acceptance set measured once per version; not human accuracy, fun, latency or population success rate."
+}

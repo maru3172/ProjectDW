@@ -64,7 +64,7 @@ namespace ProjectDW.Combat
         }
         public double TimingElapsed => Math.Max(0, (Paused ? pauseAt : Time.unscaledTimeAsDouble) - timingStarted);
         public bool AwaitingAttackInput => Model.Phase == BattlePhase.Timing && !pendingGrade.HasValue || attackBeat.Awaiting;
-        public bool AwaitingDefenseInput => Model.CanDefend && !defenseGrade.HasValue;
+        public bool AwaitingDefenseInput => defenseWindowOpen && Model.CanDefend && !defenseGrade.HasValue;
         public double EnemyElapsed => Math.Max(0, (Paused ? pauseAt : Time.unscaledTimeAsDouble) - enemyStarted);
         readonly AttackBeatTiming attackBeat=new AttackBeatTiming();
         ComboAttackPlayback activeCombo;
@@ -77,6 +77,7 @@ namespace ProjectDW.Combat
         double enemyStarted;
         TimingGrade? pendingGrade;
         TimingGrade? defenseGrade;
+        bool defenseWindowOpen;
         AudioSource sfx, ambient;
         readonly List<AudioClip> clips=new List<AudioClip>();
         AudioClip click, hit, skillHit,burstHit,pureBurst,criticalHit,shieldHit,shieldBreak,enemyHit, parry,blockHit,parrySnap, win;
@@ -434,6 +435,7 @@ namespace ProjectDW.Combat
                 var defender=Model.Defender;
                 stage.SetDefender(Model.DefenderIndex);
                 var enemyResult=new TurnResult(null,TimingGrade.Miss,0,Model.IncomingDamage,0,Model.ActingEnemy.Stopped,false,defender.Color,IndexOfActingEnemy(),actorIndex:Model.DefenderIndex);
+                defenseWindowOpen=true;
                 enemyStarted = Time.unscaledTimeAsDouble;
                 defenseGrade = null;
                 LastJudgment = "";
@@ -483,11 +485,15 @@ namespace ProjectDW.Combat
         TimingGrade OnEnemyImpact(EnemyIntent intent, TurnResult result)
         {
             var defense = Model.CanDefend ? defenseGrade ?? TimingGrade.Miss : TimingGrade.Miss;
+            int chargeBefore=Model.Defender.Charge;
             int shieldBefore=Model.Defender.Shield;
             int healthBefore=Model.Defender.Health;
             int enemyHealthBefore=Model.ActingEnemy.Health;
             double paintBefore=Model.ActingEnemy.PaintPercent;
             if (!Model.ApplyEnemyAction(defense)) return TimingGrade.Miss;
+            defenseWindowOpen=false;
+            int charged=Model.Defender.Charge-chargeBefore;
+            if(charged>0)hud.ShowAllyImpact(new AllyImpact(Model.DefenderIndex,0,0,charged),Palette.SkillResource);
             double washed=paintBefore-Model.ActingEnemy.PaintPercent;
             if(washed>0){stage.ShowPaintWash(IndexOfActingEnemy());hud.ShowPaintWash(IndexOfActingEnemy(),washed);}
             int burnDamage=enemyHealthBefore-Model.ActingEnemy.Health;
@@ -502,7 +508,9 @@ namespace ProjectDW.Combat
             if(!intent.Guard && !result.Stopped) stage.ShowReceivedHit(Model.DefenderIndex,healthBefore-Model.Defender.Health,defense,intent.Ranged);
             if (defense != TimingGrade.Miss)
             {
-                LastMessage = intent.Ranged ? $"{Model.Defender.Name} · 원거리 공격 막기!" : $"{Model.Defender.Name} · 패링 성공 · 반격!";
+                LastJudgment=defense==TimingGrade.Perfect ? "Perfect!" : "Good";
+                LastMessage = intent.Ranged ? $"{Model.Defender.Name} · 막기!" : $"{Model.Defender.Name} · 패링 · {(defense==TimingGrade.Perfect ? "강한 반격!" : "반격!")}";
+                if(charged>0)LastMessage+=$" · 충전 +{charged}";
                 Play(intent.Ranged ? blockHit : parrySnap);
                 if(SoundEnabled && sfx && parry)sfx.PlayOneShot(parry,(defense==TimingGrade.Perfect ? .8f : .5f)*(intent.Ranged ? .55f : 1));
             }

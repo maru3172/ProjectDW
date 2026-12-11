@@ -1,0 +1,4 @@
+error: RUNTIME_EXCEPTION: Runtime Error. Exception: defense contact judged
+  at Script.Wait (System.Func`1[TResult] f, System.String why) [0x00038] in eval.cs:35 
+  at Script+<<Initialize>>d__0.MoveNext () [0x007b7] in eval.cs:52 
+  at Unity.Pipeline.Compilation.EvalCodeCompiler.Run (Unity.Pipeline.Compilation.CompilationResult compilation, System.Boolean dryRun, System.Diagnostics.Stopwatch stopwatch, Unity.Pipeline.Telemetry.EvalAnalyticsDetails details) [0x00117] in .\Library\PackageCache\com.unity.pipeline@c0af79690db1\Runtime\Compilation\EvalCodeCompiler.cs:129 

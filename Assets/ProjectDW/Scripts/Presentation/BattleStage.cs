@@ -1223,6 +1223,7 @@ namespace ProjectDW.Presentation
                 if(perfect)feedback?.EmitCritical(ranged ? ImpactShape.Block : ImpactShape.Parry,contact,ParryColor,power);
                 else feedback?.Emit(ranged ? ImpactShape.Block : ImpactShape.Parry,contact,ParryColor,power);
                 feedback?.KickAs(heroes[painter].GetChild(1),(ranged ? .68f : .88f)*(perfect ? 1.2f : 1),-1,ranged ? ImpactMotion.Block : ImpactMotion.Parry);
+                if(perfect)feedback?.Emit(ImpactShape.Charge,point+Vector3.up*.12f,Palette.SkillResource,.55f);
                 if(!ranged && enemy)feedback?.KickAs(EnemyArt(enemy),perfect ? .95f : .65f,1,ImpactMotion.Counter);
             }
             else if(healthDamage>0)
@@ -1546,6 +1547,7 @@ namespace ProjectDW.Presentation
                 bool counter=hit.Source==AttackSource.Counter;
                 var shape=skill ? ImpactShape.Skill : counter ? ImpactShape.Counter : ImpactShape.Strike;
                 float impact=(skill ? 1.22f : .85f)*(hit.Critical ? 1.32f : 1)*(hits==1 ? 1.15f : part==hits-1 || !alive ? 1 : .68f);
+                if(counter && hit.Grade==TimingGrade.Perfect)impact*=1.35f;
                 lastHitColors[result.TargetIndex]=Palette.PigmentColor(hit.Actor);
                 if(encounter!=null && !encounter.Enemies[result.TargetIndex].Alive) impact*=1.16f;
                 if(hit.Critical && (part==hits-1 || !alive))feedback?.EmitCritical(shape,AttackContactPoint(motion,part)+Vector3.back*.55f,Palette.PigmentColor(hit.Actor),impact);
@@ -1555,7 +1557,7 @@ namespace ProjectDW.Presentation
                 BeginEffectDefeat(enemy);
                 // A short local contact hold gives a successful brush strike weight without freezing the game.
                 bool finishing=part==hits-1 || !alive;
-                float hold=hit.Critical ? finishing ? (motion==PainterAttackMotion.Heavy ? .085f : motion==PainterAttackMotion.Thrust ? .045f : .065f) : .018f : counter ? .04f : hit.Grade==TimingGrade.Good ? .025f : 0;
+                float hold=hit.Critical ? finishing ? (motion==PainterAttackMotion.Heavy ? .085f : motion==PainterAttackMotion.Thrust ? .045f : .065f) : .018f : counter ? (hit.Grade==TimingGrade.Perfect ? .065f : .04f) : hit.Grade==TimingGrade.Good ? .025f : 0;
                 if(hold>0)yield return Animate(hold,t=>{});
                 var contactRotation=brush ? brush.localRotation : Quaternion.identity;
                 yield return Animate(part<hits-1 && alive ? .055f : hit.Critical ? .19f : .16f, t =>

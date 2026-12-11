@@ -459,7 +459,7 @@ namespace ProjectDW.UI
             }
             if(includeRecipients && result.Allies!=null && (result.Reaction!=null || result.Source==AttackSource.Skill))
                 foreach(var ally in result.Allies) ShowAllyImpact(ally,result.Reaction!=null ? Palette.ReactionColor(result.Reaction) : Palette.PigmentColor(result.Actor));
-            if(result.Source==AttackSource.Counter) effect=string.IsNullOrEmpty(effect) ? "반격" : "반격 · "+effect;
+            if(result.Source==AttackSource.Counter) effect=string.IsNullOrEmpty(effect) ? (result.Grade==TimingGrade.Perfect ? "강한 반격" : "반격") : "반격 · "+effect;
             if(result.Reaction!=null && !result.Reaction.IsPure)
                 effect+=(effect.Length>0 ? "\n" : "")+$"{Expeditions.ColorName(result.Reaction.BaseColor)}·{Expeditions.ColorName(result.Reaction.FinishColor)} 잔향";
             if(result.Source==AttackSource.Skill && result.Reaction==null) effect="스킬 효과 · "+controller.Model.Painters[result.ActorIndex].Definition.SkillName;

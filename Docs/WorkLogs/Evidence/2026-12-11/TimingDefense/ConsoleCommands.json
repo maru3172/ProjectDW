@@ -1,0 +1,478 @@
+{
+  "success": true,
+  "command": "command",
+  "data": {
+    "target": {
+      "host": "127.0.0.1",
+      "port": 7801,
+      "projectPath": "C:\\Users\\maru3\\ProjectDW"
+    },
+    "server": {
+      "version": "1.0.1",
+      "port": 58349
+    },
+    "commands": [
+      {
+        "command": "capture editor_window",
+        "name": "editor_window",
+        "group": "capture",
+        "description": "Capture an open Editor window of any type (Inspector, Console, Project, a custom window...) as a PNG at the window's size. A window behind another tab is brought to the front while it is read, then the previous tab is put back. Not available in batchmode. Returns it inline as base64, unless output-path is set (path-only result; pass include-inline-image=true to get both).",
+        "tags": [
+          "capture"
+        ],
+        "package": "Unity.Pipeline.Editor",
+        "mainThreadRequired": true,
+        "parameters": [
+          {
+            "name": "window",
+            "description": "The window to capture: its title (e.g. Inspector) or its type name (e.g. InspectorWindow).",
+            "type": "String",
+            "required": true,
+            "defaultValue": null
+          },
+          {
+            "name": "output-path",
+            "description": "Optional path to write the PNG: absolute, or relative to the project root (e.g. Screenshots/foo.png, outside Assets/ so no .meta is created). When set, the result omits the inline base64 image unless include-inline-image=true.",
+            "type": "String",
+            "required": false,
+            "defaultValue": null
+          },
+          {
+            "name": "include-inline-image",
+            "description": "Also return the image inline as base64 when output-path is set (default false: path-only result). Only meaningful together with output-path.",
+            "type": "Boolean",
+            "required": false,
+            "defaultValue": false
+          },
+          {
+            "name": "max-resolution",
+            "description": "Cap on the inline image's longest edge (e.g. 512). Only applies when an inline image is returned (no output-path, or output-path + include-inline-image=true); the output-path file keeps the window's resolution.",
+            "type": "Int32",
+            "required": false,
+            "defaultValue": 0
+          }
+        ],
+        "readOnly": false,
+        "destructive": true,
+        "idempotent": false,
+        "schema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "title": "capture editor_window",
+          "description": "Capture an open Editor window of any type (Inspector, Console, Project, a custom window...) as a PNG at the window's size. A window behind another tab is brought to the front while it is read, then the previous tab is put back. Not available in batchmode. Returns it inline as base64, unless output-path is set (path-only result; pass include-inline-image=true to get both).",
+          "properties": {
+            "window": {
+              "type": "string",
+              "description": "The window to capture: its title (e.g. Inspector) or its type name (e.g. InspectorWindow)."
+            },
+            "output-path": {
+              "type": "string",
+              "description": "Optional path to write the PNG: absolute, or relative to the project root (e.g. Screenshots/foo.png, outside Assets/ so no .meta is created). When set, the result omits the inline base64 image unless include-inline-image=true."
+            },
+            "include-inline-image": {
+              "type": "boolean",
+              "description": "Also return the image inline as base64 when output-path is set (default false: path-only result). Only meaningful together with output-path.",
+              "default": false
+            },
+            "max-resolution": {
+              "type": "integer",
+              "description": "Cap on the inline image's longest edge (e.g. 512). Only applies when an inline image is returned (no output-path, or output-path + include-inline-image=true); the output-path file keeps the window's resolution.",
+              "default": 0
+            }
+          },
+          "required": [
+            "window"
+          ],
+          "additionalProperties": false,
+          "x-command-metadata": {
+            "mainThreadRequired": true,
+            "methodName": "Unity.Pipeline.Editor.Commands.Capture.CaptureCommands.EditorWindow"
+          }
+        }
+      },
+      {
+        "command": "console clear",
+        "name": "clear",
+        "group": "console",
+        "description": "Clear the captured log buffer and the Unity Editor console.",
+        "tags": [
+          "observability/console"
+        ],
+        "package": "Unity.Pipeline",
+        "mainThreadRequired": true,
+        "parameters": [],
+        "readOnly": false,
+        "destructive": true,
+        "idempotent": false,
+        "schema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "title": "console clear",
+          "description": "Clear the captured log buffer and the Unity Editor console.",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false,
+          "x-command-metadata": {
+            "mainThreadRequired": true,
+            "methodName": "Unity.Pipeline.Runtime.Commands.ConsoleCommand.Clear"
+          }
+        }
+      },
+      {
+        "command": "console get",
+        "name": "get",
+        "group": "console",
+        "description": "Get captured Unity console output (Editor or Player; supports tail, level filtering, and follow via a cursor)",
+        "tags": [
+          "observability/console"
+        ],
+        "package": "Unity.Pipeline",
+        "mainThreadRequired": false,
+        "parameters": [
+          {
+            "name": "tail",
+            "description": "Maximum number of most-recent entries to return",
+            "type": "Int32",
+            "required": false,
+            "defaultValue": 100
+          },
+          {
+            "name": "level",
+            "description": "Minimum severity to include: log | warn | error",
+            "type": "String",
+            "required": false,
+            "defaultValue": "log"
+          },
+          {
+            "name": "since",
+            "description": "Cursor: only return entries newer than this seq. Use the 'cursor' from a previous response to follow.",
+            "type": "Int64",
+            "required": false,
+            "defaultValue": -1
+          },
+          {
+            "name": "since-session",
+            "description": "Session the 'since' cursor came from: pass the 'session' from a previous response. A cursor from another session is refused and the tail returned with reset=true.",
+            "type": "String",
+            "required": false,
+            "defaultValue": null
+          }
+        ],
+        "readOnly": true,
+        "destructive": false,
+        "idempotent": true,
+        "schema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "title": "console get",
+          "description": "Get captured Unity console output (Editor or Player; supports tail, level filtering, and follow via a cursor)",
+          "properties": {
+            "tail": {
+              "type": "integer",
+              "description": "Maximum number of most-recent entries to return",
+              "default": 100
+            },
+            "level": {
+              "type": "string",
+              "description": "Minimum severity to include: log | warn | error",
+              "default": "log"
+            },
+            "since": {
+              "type": "integer",
+              "description": "Cursor: only return entries newer than this seq. Use the 'cursor' from a previous response to follow.",
+              "default": -1
+            },
+            "since-session": {
+              "type": "string",
+              "description": "Session the 'since' cursor came from: pass the 'session' from a previous response. A cursor from another session is refused and the tail returned with reset=true."
+            }
+          },
+          "required": [],
+          "additionalProperties": false,
+          "x-command-metadata": {
+            "mainThreadRequired": false,
+            "methodName": "Unity.Pipeline.Runtime.Commands.ConsoleCommand.Get"
+          }
+        }
+      },
+      {
+        "command": "console status",
+        "name": "status",
+        "group": "console",
+        "description": "Console ground truth and buffer counters without pulling entries: compile-failure flag, Editor console counts, and the buffer's retained counts and cursor.",
+        "tags": [
+          "observability/console"
+        ],
+        "package": "Unity.Pipeline",
+        "mainThreadRequired": false,
+        "parameters": [],
+        "readOnly": true,
+        "destructive": false,
+        "idempotent": true,
+        "schema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "title": "console status",
+          "description": "Console ground truth and buffer counters without pulling entries: compile-failure flag, Editor console counts, and the buffer's retained counts and cursor.",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false,
+          "x-command-metadata": {
+            "mainThreadRequired": false,
+            "methodName": "Unity.Pipeline.Runtime.Commands.ConsoleCommand.Status"
+          }
+        }
+      },
+      {
+        "command": "console write",
+        "name": "write",
+        "group": "console",
+        "description": "Write a message to Unity console",
+        "tags": [
+          "observability/console",
+          "runtime"
+        ],
+        "package": "Unity.Pipeline",
+        "mainThreadRequired": true,
+        "parameters": [
+          {
+            "name": "message",
+            "description": "Message to log to console",
+            "type": "String",
+            "required": true,
+            "defaultValue": null
+          },
+          {
+            "name": "level",
+            "description": "Log level: info, warning, error",
+            "type": "String",
+            "required": false,
+            "defaultValue": "info"
+          }
+        ],
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false,
+        "schema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "title": "console write",
+          "description": "Write a message to Unity console",
+          "properties": {
+            "message": {
+              "type": "string",
+              "description": "Message to log to console"
+            },
+            "level": {
+              "type": "string",
+              "description": "Log level: info, warning, error",
+              "default": "info"
+            }
+          },
+          "required": [
+            "message"
+          ],
+          "additionalProperties": false,
+          "x-command-metadata": {
+            "mainThreadRequired": true,
+            "methodName": "Unity.Pipeline.Runtime.Commands.RuntimeLogCommand.Write"
+          }
+        }
+      }
+    ],
+    "count": 5,
+    "total": 5,
+    "offset": 0,
+    "limit": null,
+    "search": {
+      "pattern": "console",
+      "count": 8,
+      "matches": [
+        {
+          "kind": "pipeline",
+          "name": "console clear",
+          "path": "console clear",
+          "description": "Clear the captured log buffer and the Unity Editor console.",
+          "matchedOn": "name",
+          "state": null,
+          "installed": null,
+          "installCommand": null,
+          "invoke": "unity command console clear --project-path ."
+        },
+        {
+          "kind": "pipeline",
+          "name": "console get",
+          "path": "console get",
+          "description": "Get captured Unity console output (Editor or Player; supports tail, level filtering, and follow via a cursor)",
+          "matchedOn": "name",
+          "state": null,
+          "installed": null,
+          "installCommand": null,
+          "invoke": "unity command console get --project-path ."
+        },
+        {
+          "kind": "pipeline",
+          "name": "console status",
+          "path": "console status",
+          "description": "Console ground truth and buffer counters without pulling entries: compile-failure flag, Editor console counts, and the buffer's retained counts and cursor.",
+          "matchedOn": "name",
+          "state": null,
+          "installed": null,
+          "installCommand": null,
+          "invoke": "unity command console status --project-path ."
+        },
+        {
+          "kind": "pipeline",
+          "name": "console write",
+          "path": "console write",
+          "description": "Write a message to Unity console",
+          "matchedOn": "name",
+          "state": null,
+          "installed": null,
+          "installCommand": null,
+          "invoke": "unity command console write --project-path ."
+        },
+        {
+          "kind": "pipeline",
+          "name": "capture editor_window",
+          "path": "capture editor_window",
+          "description": "Capture an open Editor window of any type (Inspector, Console, Project, a custom window...) as a PNG at the window's size. A window behind another tab is brought to the front while it is read, then the previous tab is put back. Not available in batchmode. Returns it inline as base64, unless output-path is set (path-only result; pass include-inline-image=true to get both).",
+          "matchedOn": "description",
+          "state": null,
+          "installed": null,
+          "installCommand": null,
+          "invoke": "unity command capture editor_window --project-path ."
+        },
+        {
+          "kind": "command",
+          "name": "build",
+          "path": "build",
+          "description": "Build a Unity project from the command line. Spawns the editor in batch mode and forwards conventional CI flags.",
+          "matchedOn": "option",
+          "state": null,
+          "installed": null,
+          "installCommand": null,
+          "invoke": "unity build"
+        },
+        {
+          "kind": "command",
+          "name": "logs",
+          "path": "logs",
+          "description": "Read and tail the Hub log file",
+          "matchedOn": "option",
+          "state": null,
+          "installed": null,
+          "installCommand": null,
+          "invoke": "unity logs"
+        },
+        {
+          "kind": "command",
+          "name": "run",
+          "path": "run",
+          "description": "Run a Unity project in batch mode and forward args to the editor",
+          "matchedOn": "option",
+          "state": null,
+          "installed": null,
+          "installCommand": null,
+          "invoke": "unity run"
+        }
+      ],
+      "hint": "",
+      "items": [
+        {
+          "kind": "pipeline",
+          "name": "console clear",
+          "path": "console clear",
+          "description": "Clear the captured log buffer and the Unity Editor console.",
+          "matchedOn": "name",
+          "state": null,
+          "installed": null,
+          "installCommand": null,
+          "invoke": "unity command console clear --project-path ."
+        },
+        {
+          "kind": "pipeline",
+          "name": "console get",
+          "path": "console get",
+          "description": "Get captured Unity console output (Editor or Player; supports tail, level filtering, and follow via a cursor)",
+          "matchedOn": "name",
+          "state": null,
+          "installed": null,
+          "installCommand": null,
+          "invoke": "unity command console get --project-path ."
+        },
+        {
+          "kind": "pipeline",
+          "name": "console status",
+          "path": "console status",
+          "description": "Console ground truth and buffer counters without pulling entries: compile-failure flag, Editor console counts, and the buffer's retained counts and cursor.",
+          "matchedOn": "name",
+          "state": null,
+          "installed": null,
+          "installCommand": null,
+          "invoke": "unity command console status --project-path ."
+        },
+        {
+          "kind": "pipeline",
+          "name": "console write",
+          "path": "console write",
+          "description": "Write a message to Unity console",
+          "matchedOn": "name",
+          "state": null,
+          "installed": null,
+          "installCommand": null,
+          "invoke": "unity command console write --project-path ."
+        },
+        {
+          "kind": "pipeline",
+          "name": "capture editor_window",
+          "path": "capture editor_window",
+          "description": "Capture an open Editor window of any type (Inspector, Console, Project, a custom window...) as a PNG at the window's size. A window behind another tab is brought to the front while it is read, then the previous tab is put back. Not available in batchmode. Returns it inline as base64, unless output-path is set (path-only result; pass include-inline-image=true to get both).",
+          "matchedOn": "description",
+          "state": null,
+          "installed": null,
+          "installCommand": null,
+          "invoke": "unity command capture editor_window --project-path ."
+        },
+        {
+          "kind": "command",
+          "name": "build",
+          "path": "build",
+          "description": "Build a Unity project from the command line. Spawns the editor in batch mode and forwards conventional CI flags.",
+          "matchedOn": "option",
+          "state": null,
+          "installed": null,
+          "installCommand": null,
+          "invoke": "unity build"
+        },
+        {
+          "kind": "command",
+          "name": "logs",
+          "path": "logs",
+          "description": "Read and tail the Hub log file",
+          "matchedOn": "option",
+          "state": null,
+          "installed": null,
+          "installCommand": null,
+          "invoke": "unity logs"
+        },
+        {
+          "kind": "command",
+          "name": "run",
+          "path": "run",
+          "description": "Run a Unity project in batch mode and forward args to the editor",
+          "matchedOn": "option",
+          "state": null,
+          "installed": null,
+          "installCommand": null,
+          "invoke": "unity run"
+        }
+      ],
+      "total": 8,
+      "nextPage": null,
+      "partial": false
+    }
+  },
+  "errors": [],
+  "warnings": []
+}

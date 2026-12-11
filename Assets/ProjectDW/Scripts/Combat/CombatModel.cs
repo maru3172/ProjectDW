@@ -204,8 +204,8 @@ namespace ProjectDW.Combat
         public const double BlendEchoStrength = .15;
         public const double TargetSeconds = .90;
         public const double EnemyContactSeconds = .82;
-        public const double PerfectWindow = .065;
-        public const double GoodWindow = .120;
+        public const double PerfectWindow = .100;
+        public const double GoodWindow = .180;
         public const double EndSeconds = TargetSeconds + GoodWindow;
 
         public static readonly IReadOnlyList<MixRecipe> Recipes = Array.AsReadOnly(new[]
@@ -266,6 +266,7 @@ namespace ProjectDW.Combat
         int enemyCursor;
         bool enemyActionApplied;
         bool counterPending;
+        TimingGrade counterGrade;
         int actionsSpent;
         public int EncounterSeed { get; }
         public IReadOnlyList<Pigment> Palette => paletteView;
@@ -425,8 +426,8 @@ namespace ProjectDW.Combat
             if (double.IsNaN(contact) || double.IsInfinity(contact) || contact<=0 || double.IsNaN(elapsed) || double.IsInfinity(elapsed) || elapsed < 0 || elapsed >= contact + GoodWindow)
                 return TimingGrade.Miss;
             double difference = Math.Abs(elapsed - contact);
-            return difference <= PerfectWindow ? TimingGrade.Perfect :
-                difference <= GoodWindow ? TimingGrade.Good : TimingGrade.Miss;
+            return difference <= PerfectWindow+1e-9 ? TimingGrade.Perfect :
+                difference <= GoodWindow+1e-9 ? TimingGrade.Good : TimingGrade.Miss;
         }
         public bool TryResolve(TimingGrade grade, out TurnResult result, AttackSource source = AttackSource.Timed)
         {
@@ -617,7 +618,7 @@ namespace ProjectDW.Combat
             int bonus=passive==PainterPassive.Ember && reaction!=null && !reaction.IsPure ? 4 : 0;
             if(bonus>0) passiveText=painter.Definition.PassiveName;
             int skillDamage=firstStep && source==AttackSource.Skill ? passive==PainterPassive.Ember ? 12 : passive==PainterPassive.Afterglow ? 6 : 0 : 0;
-            int direct=firstStep ? source==AttackSource.Counter ? CounterDamage : BaseDamage : 0;
+            int direct=firstStep ? source==AttackSource.Counter ? CounterDamage*(grade==TimingGrade.Perfect ? 2 : 1) : BaseDamage : 0;
             int raw=direct+(reaction?.Damage ?? 0)+timing+target.ExposureBonus+bonus+skillDamage;
             int hit=intent.Guard && !target.Stopped && !(source==AttackSource.Skill && passive==PainterPassive.Prism) ? (int)Math.Ceiling(raw*(.35+.65*(reaction?.GuardPenetration ?? 0))) : raw;
             if(ProtectorIndex(index)>=0 && !(source==AttackSource.Skill && passive==PainterPassive.Prism))hit=(int)Math.Ceiling(hit*(.65+.35*(reaction?.GuardPenetration ?? 0)));
@@ -799,7 +800,9 @@ namespace ProjectDW.Combat
                 Defender.Shield-=absorbed;
                 Defender.Health=Math.Max(0,Defender.Health-(damage-absorbed));
             }
+            if(parried && defense==TimingGrade.Perfect)Defender.GainCharge(Intent.Ranged ? 15 : 10);
             counterPending = parried && !Intent.Ranged;
+            counterGrade=counterPending ? defense : TimingGrade.Miss;
             if(ActingEnemy.Alive && !ActingEnemy.Stopped && Intent.CleansesPaint)ActingEnemy.WashPaint(PaintWashAmount);
             if(ActingEnemy.BurnTurns>0 && ActingEnemy.Burn>0)
             { ActingEnemy.Health=Math.Max(0,ActingEnemy.Health-ActingEnemy.Burn); ActingEnemy.BurnTurns--; if(ActingEnemy.BurnTurns==0) ActingEnemy.Burn=0; }
@@ -813,7 +816,8 @@ namespace ProjectDW.Combat
             result=default;
             if (Phase != BattlePhase.Enemy || !counterPending) return false;
             counterPending = false;
-            result=ResolveHit(enemyCursor,Defender,TimingGrade.Miss,AttackSource.Counter);
+            var grade=counterGrade==TimingGrade.Perfect ? TimingGrade.Perfect : TimingGrade.Miss;counterGrade=TimingGrade.Miss;
+            result=ResolveHit(enemyCursor,Defender,grade,AttackSource.Counter);
             return true;
         }
         public bool CompleteResolution()
@@ -867,7 +871,7 @@ namespace ProjectDW.Combat
             TargetIndex = 0; enemyCursor = 0; DefenderIndex=0; acted.Clear();actionsSpent=0;
             foreach(var painter in painters) painter.Shield=0;
             enemyActionApplied = false;
-            counterPending = false;
+            counterPending = false;counterGrade=TimingGrade.Miss;
             selected.Clear(); SelectedPainterIndex=-1;
         }
         void PrepareRegionalTraits()

@@ -1,0 +1,4 @@
+error: RUNTIME_EXCEPTION: Runtime Error. Exception: defense contact judged last= phase=Choose queued=
+  at Script.Wait (System.Func`1[TResult] f, System.String why) [0x00041] in eval.cs:36 
+  at Script+<<Initialize>>d__0.MoveNext () [0x008ce] in eval.cs:53 
+  at Unity.Pipeline.Compilation.EvalCodeCompiler.Run (Unity.Pipeline.Compilation.CompilationResult compilation, System.Boolean dryRun, System.Diagnostics.Stopwatch stopwatch, Unity.Pipeline.Telemetry.EvalAnalyticsDetails details) [0x00117] in .\Library\PackageCache\com.unity.pipeline@c0af79690db1\Runtime\Compilation\EvalCodeCompiler.cs:129 

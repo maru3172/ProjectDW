@@ -1,0 +1,9 @@
+case,event,frame,elapsed,queuedGrade,lastJudgment,phase,charge
+True-Good-0,queued,12416,0.93146719812924061,Good,,Enemy,0
+True-Good-95,queued,12710,0.93675109835599812,Good,,Enemy,95
+True-Perfect-0,queued,12983,0.79612830215420161,Perfect,,Enemy,0
+True-Perfect-95,queued,13291,0.79908579931972668,Perfect,,Enemy,95
+False-Good-0,queued,13853,0.93363049886622207,Good,,Enemy,0
+False-Good-95,queued,14566,0.93213789682539527,Good,,Enemy,95
+False-Perfect-0,queued,15278,0.799309601757372,Perfect,,Enemy,0
+False-Perfect-95,queued,15976,0.79912990362811342,Perfect,,Enemy,95

@@ -1,0 +1,9 @@
+kind,grade,initialCharge,contactFrame,contactCharge,finalCharge,hpLost,shieldLostByResolutionIncludingExpiry,counterDamage,paint
+block,Good,0,12417,0,0,0,0,0,0
+block,Good,95,12711,95,95,0,0,0,0
+block,Perfect,0,12987,15,15,0,0,0,0
+block,Perfect,95,13295,100,100,0,0,0,0
+parry,Good,0,13854,0,10,0,3,6,10
+parry,Good,95,14567,95,100,0,3,6,10
+parry,Perfect,0,15281,10,20,0,3,12,10
+parry,Perfect,95,15980,100,100,0,3,12,10

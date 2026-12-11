@@ -1,0 +1,1 @@
+PASS: 96 live attack-window checks; five motions,basic/skill,late Perfect/Good,each follow-up input,exact HP/paint/support and one shared action.

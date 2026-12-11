@@ -262,6 +262,70 @@ namespace ProjectDW.Editor
             Check(loss.Phase==BattlePhase.Lost,"all-four-painter defeat reaches loss");
             return $"PASS: {passed} assertions; four independent slots, 18 passives, seven native pigments, 21 ratios, charge/skills, saturation, spread/chains, counters, 15 expeditions and retries.";
         }
+        public static string RunTimingDefense()
+        {
+            int checks=0;
+            void Check(bool ok,string why){if(!ok)throw new InvalidOperationException(why);checks++;}
+            void Set(object o,string n,object v)=>o.GetType().GetProperty(n).SetValue(o,v);
+            foreach(var actor in PainterRoster.All)
+            {
+                var times=new System.Collections.Generic.List<double>{actor.AttackContactSeconds};
+                for(int part=1;part<actor.AttackHits;part++)times.Add(actor.FollowupContactSeconds(part));
+                foreach(double target in times)foreach(int side in new[]{-1,1})
+                {
+                    Check(CombatModel.JudgeAt(target+side*CombatModel.PerfectWindow,target)==TimingGrade.Perfect,"floating-point rounding cannot exclude the exact Perfect boundary");
+                    Check(CombatModel.JudgeAt(target+side*.080,target)==TimingGrade.Perfect,"all basic/skill/combo profiles accept80ms as Perfect");
+                    Check(CombatModel.JudgeAt(target+side*.150,target)==TimingGrade.Good,"all attack profiles accept150ms as Good");
+                    Check(CombatModel.JudgeAt(target+side*.200,target)==TimingGrade.Miss,"clearly off-beat attack still misses");
+                }
+            }
+            foreach(int side in new[]{-1,1})
+            {
+                Check(CombatModel.JudgeDefense(CombatModel.EnemyContactSeconds+side*.080)==TimingGrade.Perfect,"defense uses the same wider Perfect window");
+                Check(CombatModel.JudgeDefense(CombatModel.EnemyContactSeconds+side*.150)==TimingGrade.Good,"defense uses the same wider Good window");
+            }
+            Check(CombatModel.JudgeAt(double.NaN,1)==TimingGrade.Miss && CombatModel.JudgeAt(1,double.NaN)==TimingGrade.Miss && CombatModel.JudgeAt(1,0)==TimingGrade.Miss,"invalid clock inputs remain rejected");
+            foreach(var map in Expeditions.Maps)foreach(int id in Enumerable.Range(0,18))foreach(bool ranged in new[]{true,false})foreach(var grade in new[]{TimingGrade.Miss,TimingGrade.Good,TimingGrade.Perfect})foreach(int initialCharge in new[]{0,95,100})
+            {
+                var m=new CombatModel();m.SetParty(new[]{id,(id+1)%18,(id+2)%18,(id+3)%18});m.SetMap(map.Id);m.StartBattle();
+                foreach(var e in m.Enemies)Set(e,"Health",500);
+                int safety=0;
+                while(!(m.Phase==BattlePhase.Enemy && m.CanDefend && m.Intent.Ranged==ranged))
+                {
+                    if(++safety>90)throw new InvalidOperationException("no matching defense opportunity");
+                    if(m.Phase==BattlePhase.Choose)m.EndPlayerTurn();
+                    else if(m.Phase==BattlePhase.Enemy){m.ApplyEnemyAction(TimingGrade.Good);m.ApplyCounter(out _);m.CompleteResolution();}
+                    else throw new InvalidOperationException("unexpected setup phase "+m.Phase);
+                }
+                foreach(var e in m.Enemies){Set(e,"Health",500);Set(e,"Burn",0);Set(e,"BurnTurns",0);Set(e,"ExposureBonus",0);Set(e,"Stopped",e!=m.ActingEnemy);}
+                var enemy=m.ActingEnemy;var defender=m.Defender;Set(defender,"Charge",initialCharge);Set(defender,"Health",24);Set(defender,"Shield",3);
+                var layers=enemy.GetType().GetMethod("SetPaintLayers",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);layers.Invoke(enemy,new object[]{Array.Empty<PaintLayer>()});
+                int hp=defender.Health,shield=defender.Shield,actions=m.ActionsRemaining,raw=m.IncomingBeforeShield;
+                Check(m.ApplyEnemyAction(grade),"defense contact resolves");
+                int bonus=grade==TimingGrade.Perfect ? ranged ? 15 : 10 : 0;
+                Check(defender.Charge==Math.Min(100,initialCharge+bonus),"accurate defense grants bounded resource once at contact");
+                Check(defender.Health==hp-(grade==TimingGrade.Miss ? Math.Max(0,raw-shield) : 0) && defender.Shield==(grade==TimingGrade.Miss ? Math.Max(0,shield-raw) : shield),"Good and Perfect still preserve full HP and shield");
+                int awarded=defender.Charge;Check(!m.ApplyEnemyAction(grade) && defender.Charge==awarded,"duplicate defense cannot grant resources twice");
+                bool counter=m.ApplyCounter(out var result);
+                Check(counter==(!ranged && grade!=TimingGrade.Miss),"only successful melee defenses counter");
+                if(counter)
+                {
+                    Check(result.Outgoing==(grade==TimingGrade.Perfect ? 12 : 6) && result.IncomingPercent==10 && !result.Critical,"perfect parry doubles base counter without stronger paint or attack critical");
+                    Check(defender.Charge==Math.Min(100,initialCharge+bonus+10),"existing counter charge is added once after defense bonus");
+                }
+                awarded=defender.Charge;Check(!m.ApplyCounter(out _) && defender.Charge==awarded && m.ActionsRemaining==actions,"duplicate/invalid counters cannot pay charge or shared actions");
+                Check(m.CompleteResolution(),"defense chain completes");
+                Check(!m.ApplyCounter(out _),"counter grade cannot leak to next enemy");
+            }
+            var stopped=new CombatModel();stopped.StartBattle();stopped.EndPlayerTurn();Set(stopped.ActingEnemy,"Stopped",true);var ally=stopped.Defender;Set(ally,"Charge",0);
+            Check(stopped.ApplyEnemyAction(TimingGrade.Perfect) && ally.Charge==0 && !stopped.ApplyCounter(),"no reward for a stopped enemy's non-attack");
+            var guard=new CombatModel();guard.StartBattle();Set(guard,"Phase",BattlePhase.RoundCleared);guard.AdvanceRound();guard.EndPlayerTurn();
+            while(guard.Phase==BattlePhase.Enemy && !guard.Intent.Guard){guard.ApplyEnemyAction(TimingGrade.Good);guard.ApplyCounter();guard.CompleteResolution();}
+            Check(guard.Phase==BattlePhase.Enemy && guard.Intent.Guard,"guard scenario exists");var guarded=guard.Defender;Set(guarded,"Charge",0);
+            Check(guard.ApplyEnemyAction(TimingGrade.Perfect) && guarded.Charge==0 && !guard.ApplyCounter(),"no farming charge from a guard stance");
+            return $"PASS: {checks} timing/defense assertions; all18 attack/skill/combo windows,3maps,grade/resource caps,full defense,double counter,once-only rewards,no-action cost and no non-attack rewards.";
+        }
+
         public static async Task<string> PlayThrough(Action<CombatController> onVictory=null)
         {
             if(!EditorApplication.isPlaying) throw new InvalidOperationException("Play Mode required.");

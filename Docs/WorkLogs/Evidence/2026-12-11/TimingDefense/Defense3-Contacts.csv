@@ -1,0 +1,4 @@
+kind,grade,initialCharge,contactFrame,contactCharge,finalCharge,hpLost,shieldLost,counterDamage,paint
+block,Good,0,154,0,0,0,0,0,0
+block,Good,95,365,95,95,0,0,0,0
+block,Perfect,0,585,15,15,0,0,0,0
