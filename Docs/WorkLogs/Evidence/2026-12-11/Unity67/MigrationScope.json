@@ -1,0 +1,36 @@
+{
+  "existingModified": 21,
+  "modified": [
+    "Assets/ProjectDW/Art/Paper.mat",
+    "Assets/ProjectDW/Editor/PrototypeBuilder.cs",
+    "Assets/ProjectDW/Scripts/Combat/CombatController.cs",
+    "Assets/ProjectDW/Scripts/Combat/CombatModel.cs",
+    "Assets/ProjectDW/Scripts/Combat/Expedition.cs",
+    "Assets/ProjectDW/Scripts/Combat/PainterRoster.cs",
+    "Assets/ProjectDW/Scripts/Presentation/BattleStage.cs",
+    "Assets/ProjectDW/Scripts/UI/BattleHud.cs",
+    "Assets/ProjectDW/Scripts/UI/FormationScreen.cs",
+    "Assets/Settings/DefaultVolumeProfile.asset",
+    "Assets/Settings/Mobile_RPAsset.asset",
+    "Assets/Settings/PC_RPAsset.asset",
+    "Assets/Settings/SampleSceneProfile.asset",
+    "Assets/Settings/UniversalRenderPipelineGlobalSettings.asset",
+    "Packages/manifest.json",
+    "Packages/packages-lock.json",
+    "ProjectSettings/GraphicsSettings.asset",
+    "ProjectSettings/ProjectAuditorSettings.asset",
+    "ProjectSettings/ProjectSettings.asset",
+    "ProjectSettings/ProjectVersion.txt",
+    "ProjectSettings/URPProjectSettings.asset"
+  ],
+  "newFiles": [
+    "ProjectSettings/PackageManager.policy",
+    "ProjectSettings/UIToolkitProjectSettings.asset"
+  ],
+  "preservedReferences": {
+    "metaFiles": 110,
+    "changedMetaFiles": [],
+    "scenes": 5,
+    "changedScenes": []
+  }
+}

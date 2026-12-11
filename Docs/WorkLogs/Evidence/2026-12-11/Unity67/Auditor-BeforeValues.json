@@ -1,0 +1,30 @@
+[
+  {
+    "name": "StreamingClipThresholdBytes",
+    "value": 218294
+  },
+  {
+    "name": "LongDecompressedClipThresholdBytes",
+    "value": 204800
+  },
+  {
+    "name": "LongCompressedMobileClipThresholdBytes",
+    "value": 204800
+  },
+  {
+    "name": "LoadInBackGroundClipSizeThresholdBytes",
+    "value": 204800
+  },
+  {
+    "name": "TextureStreamingMipmapsSizeLimit",
+    "value": 4000
+  },
+  {
+    "name": "SpriteAtlasEmptySpaceLimit",
+    "value": 50
+  },
+  {
+    "name": "StreamingAssetsFolderSizeLimit",
+    "value": 50
+  }
+]

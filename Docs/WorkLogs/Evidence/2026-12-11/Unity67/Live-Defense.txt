@@ -1,0 +1,1 @@
+PASS: 56 live defense contact checks; actual late Perfect/Good,block/parry,capped immediate charge,normal/strong counter contact,duplicate input,no HP/shield loss,weak paint and fixed camera.

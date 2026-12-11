@@ -1,5 +1,5 @@
 // File: Assets/ProjectDW/Editor/PrototypeBuilder.cs
-// Target: Unity Editor 6000.6.10f1 / Windows x64. Editor-only.
+// Target: Unity Editor 6000.7.0f1 / Windows x64. Editor-only.
 using System.IO;
 using System.Linq;
 using ProjectDW.Combat;

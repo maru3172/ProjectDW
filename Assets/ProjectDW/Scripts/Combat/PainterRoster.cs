@@ -54,6 +54,8 @@ namespace ProjectDW.Combat
     public static class PainterRoster
     {
         public const int PartySize = 4;
+        // Read-only definitions survive Play Mode transitions without being cleared.
+        [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
         public static readonly IReadOnlyList<PainterDefinition> All = Array.AsReadOnly(new[]
         {
             new PainterDefinition(0,"루비",Pigment.Red,"혼색 강타","불씨","혼색 반응 피해 +4","홍련 붓끝",PainterPassive.Ember,PainterAttackMotion.Heavy,1),

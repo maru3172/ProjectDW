@@ -1,0 +1,8 @@
+A modal dialog is currently open and blocking the main thread: [Warning] URP Material upgrade: The Materials in your Project were created using an older version of the Universal Render Pipeline (URP). Unity must upgrade them to be compatible with your current version of URP. 
+ Unity will re-import all of the Materials in your project, save the upgraded Materials to disk, and check them out in source control if needed.
+ Please see the Material upgrade guide in the URP documentation for more information. Retry once it is dismissed.
+
+Open dialogs:
+  [Warning] URP Material upgrade: The Materials in your Project were created using an older version of the Universal Render Pipeline (URP). Unity must upgrade them to be compatible with your current version of URP. 
+ Unity will re-import all of the Materials in your project, save the upgraded Materials to disk, and check them out in source control if needed.
+ Please see the Material upgrade guide in the URP documentation for more information. [OK]

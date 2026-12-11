@@ -1,0 +1,10 @@
+DiagnosticParams/Generic/
+DiagnosticParams.paramsStack/Generic/1
+DiagnosticParams.paramsStack.Array.size/ArraySize/
+DiagnosticParams.paramsStack.Array.data[0]/Generic/
+DiagnosticParams.paramsStack.Array.data[0].PlatformGroup/Generic/
+DiagnosticParams.paramsStack.Array.data[0].PlatformGroup.m_String/String/7
+DiagnosticParams.paramsStack.Array.data[0].m_SerializedParams/Generic/0
+DiagnosticParams.paramsStack.Array.data[0].m_SerializedParams.Array.size/ArraySize/
+DiagnosticParams.CurrentParamsIndex/Integer/
+Members:Save,Save,DiagnosticParams,SuppressedDiagnostics

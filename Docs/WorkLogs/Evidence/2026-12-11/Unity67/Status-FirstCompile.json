@@ -1,0 +1,43 @@
+{
+  "success": false,
+  "command": "status",
+  "data": {
+    "count": 1,
+    "instances": [
+      {
+        "port": 7800,
+        "project": "C:\\Users\\maru3\\ProjectDW",
+        "projectPath": "C:\\Users\\maru3\\ProjectDW",
+        "version": "6000.7.0f1",
+        "editorVersion": "6000.7.0f1",
+        "pid": 20152,
+        "state": "starting",
+        "role": "main",
+        "instanceName": "Main Editor"
+      }
+    ],
+    "items": [
+      {
+        "port": 7800,
+        "project": "C:\\Users\\maru3\\ProjectDW",
+        "projectPath": "C:\\Users\\maru3\\ProjectDW",
+        "version": "6000.7.0f1",
+        "editorVersion": "6000.7.0f1",
+        "pid": 20152,
+        "state": "starting",
+        "role": "main",
+        "instanceName": "Main Editor"
+      }
+    ],
+    "total": 1,
+    "nextPage": null,
+    "partial": false
+  },
+  "errors": [
+    {
+      "code": "STATUS_NOT_READY",
+      "message": "검색된 Unity Editor 인스턴스는 실행 중이지만 메인 스레드가 아직 준비되지 않았습니다 — 에셋을 가져오거나 스크립트를 컴파일하는 중일 수 있습니다. 잠시 기다린 후 다시 시도하세요."
+    }
+  ],
+  "warnings": []
+}

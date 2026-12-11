@@ -1,0 +1,25 @@
+{
+  "success": true,
+  "command": "projects upgrade",
+  "data": {
+    "projectPath": "C:\\Users\\maru3\\ProjectDW",
+    "fromVersion": "6000.6.10f1",
+    "toVersion": "6000.7.0f1",
+    "cloud": {
+      "outcome": "alreadyLinked",
+      "linked": true,
+      "cloudProjectId": "[redacted existing account/project identifier]",
+      "organizationId": "[redacted existing account/project identifier]"
+    },
+    "diagnostics": {
+      "buildProfiles": {
+        "searched": "Assets/Settings/Build Profiles",
+        "profiles": []
+      }
+    }
+  },
+  "errors": [],
+  "warnings": [
+    "업그레이드는 자동으로 되돌릴 수 없습니다. 계속하기 전에 프로젝트를 백업하세요."
+  ]
+}

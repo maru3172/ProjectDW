@@ -50,6 +50,8 @@ namespace ProjectDW.Combat
 
     public static class Expeditions
     {
+        // Read-only definitions survive Play Mode transitions without being cleared.
+        [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
         public static readonly IReadOnlyList<MapDefinition> Maps = Array.AsReadOnly(new[]
         {
             new MapDefinition(MapId.MistForest, "안개숲", "PastelPrototype", "달빛과 안개가 감싼 숲", "안개 잉크풀", "안개숲 잉크짐승"),

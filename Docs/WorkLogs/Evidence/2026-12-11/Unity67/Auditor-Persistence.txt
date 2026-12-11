@@ -1,0 +1,8 @@
+PASS: verified7 persisted diagnostic thresholds after Editor restart
+StreamingClipThresholdBytes=218294
+LongDecompressedClipThresholdBytes=204800
+LongCompressedMobileClipThresholdBytes=204800
+LoadInBackGroundClipSizeThresholdBytes=204800
+TextureStreamingMipmapsSizeLimit=4000
+SpriteAtlasEmptySpaceLimit=50
+StreamingAssetsFolderSizeLimit=50

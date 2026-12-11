@@ -1,0 +1,56 @@
+[
+  {
+    "name": "com.unity.cinemachine",
+    "before": "6.6.0",
+    "after": "6.7.0",
+    "origin": "Unity 6.7 automatic migration"
+  },
+  {
+    "name": "com.unity.collab-proxy",
+    "before": "2.14.0",
+    "after": "2.15.0",
+    "origin": "Unity 6.7 automatic migration"
+  },
+  {
+    "name": "com.unity.ide.visualstudio",
+    "before": "2.0.28",
+    "after": "2.0.29",
+    "origin": "Unity 6.7 automatic migration"
+  },
+  {
+    "name": "com.unity.inputsystem",
+    "before": "1.20.1",
+    "after": "6.7.0",
+    "origin": "Unity 6.7 automatic migration"
+  },
+  {
+    "name": "com.unity.render-pipelines.universal",
+    "before": "17.6.0",
+    "after": "17.7.0",
+    "origin": "Unity 6.7 automatic migration"
+  },
+  {
+    "name": "com.unity.ugui",
+    "before": "2.6.0",
+    "after": "2.7.0",
+    "origin": "Unity 6.7 automatic migration"
+  },
+  {
+    "name": "com.unity.modules.localizationruntime",
+    "before": null,
+    "after": "1.0.0",
+    "origin": "Unity 6.7 automatic migration"
+  },
+  {
+    "name": "com.unity.modules.smartstrings",
+    "before": null,
+    "after": "1.0.0",
+    "origin": "Unity 6.7 automatic migration"
+  },
+  {
+    "name": "com.unity.modules.spritemask",
+    "before": null,
+    "after": "1.0.0",
+    "origin": "Unity 6.7 automatic migration"
+  }
+]

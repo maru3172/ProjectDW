@@ -1,4 +1,4 @@
-// Target: Unity 6000.6 / uGUI. Health follows every painter; the selection has a separate outline.
+// Target: Unity 6000.7 / uGUI. Health follows every painter; the selection has a separate outline.
 using ProjectDW.Combat;
 using System.Collections.Generic;
 using ProjectDW.Presentation;

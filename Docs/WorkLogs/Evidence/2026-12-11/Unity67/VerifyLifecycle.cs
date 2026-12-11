@@ -1,0 +1,10 @@
+using System;
+using System.Linq;
+using System.Reflection;
+using ProjectDW.Combat;
+using ProjectDW.UI;
+if(!UnityEditor.EditorApplication.isPlaying)throw new Exception("Play Mode required");
+int recipes=CombatModel.Recipes.Count,native=CombatModel.NativeEffects.Count,roster=PainterRoster.All.Count,maps=Expeditions.Maps.Count;
+if(recipes!=21 || native!=7 || roster!=18 || maps!=3)throw new Exception($"definition tables cleared:{recipes}/{native}/{roster}/{maps}");
+if(FormationScreen.SelectedParty!=null || FormationScreen.SelectedMap!=MapId.MistForest)throw new Exception("formation Play Mode reset failed");
+return $"PASS: static definition tables21/7/18/3 preserved; formation manual Play Mode reset remains null/MistForest; Unity{UnityEngine.Application.unityVersion}.";

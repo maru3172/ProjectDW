@@ -1,0 +1,1 @@
+PASS: static definition tables21/7/18/3 preserved; formation manual Play Mode reset remains null/MistForest; Unity6000.7.0f1.

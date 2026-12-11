@@ -1,0 +1,19 @@
+{
+  "success": false,
+  "command": "status",
+  "data": {
+    "count": 0,
+    "instances": [],
+    "items": [],
+    "total": 0,
+    "nextPage": null,
+    "partial": false
+  },
+  "errors": [
+    {
+      "code": "STATUS_PIPELINE_LOAD_PENDING",
+      "message": "Unity Editor에서 C:\\Users\\maru3\\ProjectDW이(가) 열려 있고 매니페스트에 Pipeline 패키지가 포함되어 있지만, 아직 Pipeline 서버가 실행되고 있지 않습니다. Editor가 아직 열리는 중이거나 에셋을 가져오는 중이면 완료될 때까지 기다리십시오. 그렇지 않으면 Unity Editor 창으로 전환하여 패키지를 로드하게 하십시오. 그런 다음 unity status를 다시 실행하십시오. 그래도 나타나지 않으면 unity pipeline editors를 실행하십시오. 안전 모드의 Editor는 컴파일 오류가 수정될 때까지 패키지를 로드할 수 없습니다."
+    }
+  ],
+  "warnings": []
+}

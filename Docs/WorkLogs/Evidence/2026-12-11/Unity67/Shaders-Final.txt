@@ -1,0 +1,3 @@
+PASS: project shaders errors0
+Assets/ProjectDW/Resources/CombatFeedback.shader/supported=True/errors=0
+Assets/ProjectDW/Resources/GroundPaint.shader/supported=True/errors=0

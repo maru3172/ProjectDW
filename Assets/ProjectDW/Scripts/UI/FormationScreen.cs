@@ -1,5 +1,5 @@
 // File: Assets/ProjectDW/Scripts/UI/FormationScreen.cs
-// Target: Unity 6000.6.10f1 / Windows x64 / uGUI 2.6.0 and Input System 1.20.1.
+// Target: Unity 6000.7.0f1 / Windows x64 / uGUI 2.7.0 and Input System 6.7.0.
 using System.Collections.Generic;
 using ProjectDW.Combat;
 using ProjectDW.Presentation;
@@ -16,8 +16,11 @@ namespace ProjectDW.UI
     {
         public const string FormationScene = "PastelFormation";
         public const string BattleScene = "PastelPrototype";
+        // ResetParty owns the Play Mode reset; scene changes preserve the chosen formation.
+        [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
         static IReadOnlyList<int> selectedParty;
         public static IReadOnlyList<int> SelectedParty => selectedParty;
+        [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
         public static MapId SelectedMap { get; private set; }
         readonly Button[] mapButtons = new Button[3];
         TMP_Text mapTitle, mapDescription, bossName;

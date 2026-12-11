@@ -1,5 +1,5 @@
 // File: Assets/ProjectDW/Scripts/Combat/CombatModel.cs
-// Target: Unity 6000.6.10f1 / Windows x64. Pure C#; no Unity or networking dependency.
+// Target: Unity 6000.7.0f1 / Windows x64. Pure rule logic; no Unity object or networking state.
 using System;
 using System.Collections.Generic;
 
@@ -208,6 +208,8 @@ namespace ProjectDW.Combat
         public const double GoodWindow = .180;
         public const double EndSeconds = TargetSeconds + GoodWindow;
 
+        // Read-only definitions survive Play Mode transitions without being cleared.
+        [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
         public static readonly IReadOnlyList<MixRecipe> Recipes = Array.AsReadOnly(new[]
         {
             new MixRecipe(Pigment.Red, Pigment.Yellow, "주황", "불씨 붓질", "17 피해 · 100%에서 주변 폭발", 17, spreads:true),
@@ -232,6 +234,7 @@ namespace ProjectDW.Combat
             new MixRecipe(Pigment.Orange,Pigment.Purple,"적갈","그을린 밑칠","단일 잔불 · 마무리 색 15% 잔색",9,burn:5,residue:15),
             new MixRecipe(Pigment.Green,Pigment.Purple,"먹초록","묶인 균열","단일 공격 약화 · 다음 타격 약점",7,vulnerability:6,suppression:5)
         });
+        [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
         public static readonly IReadOnlyList<MixRecipe> NativeEffects = Array.AsReadOnly(new[]
         {
             new MixRecipe(Pigment.Red,Pigment.Red,"빨강","빨강 폭발","포화 광역 폭발",20,spreads:true),
@@ -242,6 +245,7 @@ namespace ProjectDW.Combat
             new MixRecipe(Pigment.Green,Pigment.Green,"초록","초록 흡수","자신 체력 12 회복 · 보호막 8",9,healing:12,shield:8),
             new MixRecipe(Pigment.Purple,Pigment.Purple,"보라","보라 각인","단일 관통 · 다음 타격 피해 +12",12,pierces:true,vulnerability:12)
         });
+        [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
         static readonly EnemyIntent[] Intents =
         {
             new EnemyIntent("껍질 숨기", "받는 피해를 크게 줄입니다. 방어를 깨뜨려 보세요.", 0, guard:true),
@@ -249,6 +253,7 @@ namespace ProjectDW.Combat
             new EnemyIntent("먹구름 쏘기", "원거리 4 피해 · 막기", 4, ranged:true),
             new EnemyIntent("발톱 긋기", "날카로운 발톱으로 9 피해를 줍니다.", 9)
         };
+        [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
         public static IReadOnlyList<EnemyIntent> EnemyIntents { get; } = Array.AsReadOnly(Intents);
         readonly List<int> party = new List<int> { 0, 3, 6, 9 };
         readonly List<Pigment> palette = new List<Pigment> { Pigment.Red, Pigment.Yellow, Pigment.Blue, Pigment.White };

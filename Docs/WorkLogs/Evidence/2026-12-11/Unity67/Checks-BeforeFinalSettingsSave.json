@@ -1,0 +1,10 @@
+{
+  "checkedAtKst": "2026-12-11T23:21:33+09:00",
+  "markdownFiles": 59,
+  "localLinks": 2124,
+  "latestSources": 230,
+  "evidenceFiles": 70,
+  "failures": [
+    "source hash ProjectSettings/ProjectSettings.asset"
+  ]
+}

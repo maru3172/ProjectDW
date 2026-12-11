@@ -1,5 +1,5 @@
 // File: Assets/ProjectDW/Scripts/Combat/CombatController.cs
-// Target: Unity 6000.6.10f1 / Windows x64 / Input System 1.20.1.
+// Target: Unity 6000.7.0f1 / Windows x64 / Input System 6.7.0.
 using System;
 using System.Collections;
 using System.Collections.Generic;

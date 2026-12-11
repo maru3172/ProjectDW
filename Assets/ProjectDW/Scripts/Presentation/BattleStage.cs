@@ -1,5 +1,5 @@
 // File: Assets/ProjectDW/Scripts/Presentation/BattleStage.cs
-// Target: Unity 6000.6.10f1 / Windows x64 / URP 17.6.0.
+// Target: Unity 6000.7.0f1 / Windows x64 / URP 17.7.0.
 using System;
 using System.Collections;
 using System.Collections.Generic;

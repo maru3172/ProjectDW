@@ -229,3 +229,7 @@ CombatModel은 actionsSpent/TurnActionLimit3을 판정의 공유 예산으로 �
 2026-12-11 타격 입력 최종 후속: 사용자 선택에 따라 첫공격/각후속 모두 같은 Space/A/화면버튼으로 판정한다. AttackBeatTiming은 프레임시간/일시정지·중복수신·무입력 종료를 맡고 Stage의 접촉 콜백은 ComboAttackPlayback.ApplyHit를 호출한다. CaptureAttackState→등급별 PreviewCombo는 기존 규칙을 복제해 각 타의 피해/색 몫을 구하며, 최종 실제합계→PreviewCombo→Defer(costsAlreadyPaid)→AdoptDeliveredStrike가 반응/지원만 한 번 전달한다. 기존 ApplyStrikePart는 레거시 분할검사 경로이며 Controller의 최신 경로는 ComboAttackPlayback이다. 실제 접촉에 HP/색·grade피드백/사망을 같이 전달하고 그 뒤 색100%반응→잔여게이지, 마지막AP0도후속수신을 유지한다. 동작/손발 리그는 Stage가 관리하고 화면/카메라 흔들림은 추가하지 않는다. 카드 강조는 BattleHud가 기존 Outline+표식 한 번 생성 뒤 선택값/보간만 갱신한다. [최신 검증·제약](2026-12-11_타격별-모션-입력과-판정.md).
 
 2026-12-11 전체 판정/정확한 방어 후속: CombatModel 공유PerfectWindow=.100/GoodWindow=.180을 기본/스킬/후속·방어가 함께 사용한다. JudgeAt은정확한double경계에1e-9계산오차만허용한다. Controller.defenseWindowOpen은실제적모션시계초기화→접촉까지입력을열고상태전환중이전clock노출을막는다. 모델은실제Perfect방어에만충전15(원거리)/10(근접)을한번지급하고counterGrade로근접정확성을전달해기본반격6/12를구분한다. 반격의색10%/무료행동·일반성공완전방어·스킬50·자원상한100은유지한다. 피드백은기존청록충전과강한반격표시/국소접촉으로연결하며고정카메라를유지한다. [의도·검증·한계](2026-12-11_전체-판정-완화와-정확한-방어-보상.md).
+
+## 2026-12-11 Unity 6.7 전환
+
+현재 엔진은6000.7.0f1(ea2b73bb28cf),URP17.7/Input·Cinemachine6.7/uGUI2.7이다. 이전절의엔진버전은각시점경위로보존한다. EngineImporter가메타/GUID·씬을유지하며렌더설정/플랫폼설정·머티리얼버전을변환했다. 모델/편성등8정적멤버는NoAutoStaticsCleanup으로기존읽기전용정의/수동ResetParty수명을명시했고계산·입력·전투수식은유지한다. ProjectAuditor기존7임계값은새지원API로복원·새프로세스재검증했다. [.7변환·검증·한계](2026-12-11_Unity-6.7-업그레이드.md).
