@@ -59,6 +59,7 @@ namespace ProjectDW.UI
 
         void Start()
         {
+            CombatController.PrewarmAudio();
             if (!stage || !font || !panelSprite)
             {
                 Debug.LogError("[ProjectDW] Formation scene references are missing.", this);

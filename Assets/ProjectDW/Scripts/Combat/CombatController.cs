@@ -3,6 +3,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using Unity.Cinemachine;
@@ -587,75 +588,108 @@ namespace ProjectDW.Combat
         }
         // Synthesis is deterministic, so each waveform is generated once per session and reused by later battles.
         // Clips are still created per battle and destroyed in OnDestroy as before; only the sample data is shared.
+        // The formation screen starts the synthesis on a worker thread (pure math, no Unity API) so the first
+        // battle entry does not pay for it on the main thread.
+        const int SampleRate=22050;
+        static readonly object sampleLock=new object();
         static readonly Dictionary<string,float[]> synthesizedSamples=new Dictionary<string,float[]>();
-        AudioClip CreateClip(string label,string key,int rate,Func<float[]> synthesize)
+        static Task audioPrewarm;
+        static readonly (string label,Func<float[]> make)[] SoundBank=
         {
-            if(!synthesizedSamples.TryGetValue(key,out var samples)) synthesizedSamples[key]=samples=synthesize();
-            var clip=AudioClip.Create(label,samples.Length,1,rate,false); clip.SetData(samples,0); clips.Add(clip); return clip;
+            ("Pigment selected",()=>SynthTone(880,.07f,1120)),
+            ("Wet brush slap",()=>SynthPaint(.12f,1,1)),
+            ("Diary complete",()=>SynthTone(523,.55f,1046)),
+            ("Heavy paint slap",()=>SynthPaint(.17f,2,1.15f)),
+            ("Wet pigment burst",()=>SynthPaint(.23f,3,1.35f)),
+            ("Concentrated pigment rupture",()=>SynthPaint(.29f,10,1.3f,true)),
+            ("Critical wet paint crack",()=>SynthPaint(.25f,7,1.4f)),
+            ("Shield paint splash",()=>SynthPaint(.14f,4,.8f)),
+            ("Shield paint rupture",()=>SynthPaint(.21f,5,1.1f)),
+            ("Ink contact",()=>SynthPaint(.18f,6,1)),
+            ("Brush parry",()=>SynthTone(1050,.16f,565)),
+            ("Paint deflection tap",()=>SynthPaint(.14f,8,.8f)),
+            ("Wet brush rebound",()=>SynthPaint(.16f,9,1.05f)),
+            ("Brush snap",()=>SynthPaint(.07f,11,.7f)),
+            ("Forest wind",SynthBed),
+        };
+        public static void PrewarmAudio()
+        {
+            if(audioPrewarm!=null) return;
+            audioPrewarm=Task.Run(()=>{foreach(var sound in SoundBank) Samples(sound.label);});
         }
-        AudioClip Tone(string label,float frequency,float seconds,float endFrequency=0)
+        static float[] Samples(string label)
         {
-            const int rate=22050;
-            return CreateClip(label,$"tone|{label}|{frequency}|{seconds}|{endFrequency}",rate,()=>
+            lock(sampleLock) if(synthesizedSamples.TryGetValue(label,out var cached)) return cached;
+            Func<float[]> make=null;
+            foreach(var sound in SoundBank) if(sound.label==label){make=sound.make;break;}
+            var samples=make();
+            lock(sampleLock)
             {
-                int count=(int)(seconds*rate); var samples=new float[count]; double phase=0;
-                for(int i=0;i<count;i++)
-                {
-                    float t=i/(float)rate; float f=Mathf.Lerp(frequency,endFrequency>0?endFrequency:frequency,i/(float)count);
-                    phase+=f/rate*Math.PI*2; float edge=Mathf.Min(1,Mathf.Min(t/.005f,(seconds-t)/.012f));
-                    samples[i]=(float)Math.Sin(phase)*edge*Mathf.Exp(-t*6)*.22f;
-                }
-                return samples;
-            });
+                if(synthesizedSamples.TryGetValue(label,out var raced)) return raced;
+                synthesizedSamples[label]=samples; return samples;
+            }
+        }
+        AudioClip Clip(string label)
+        {
+            var samples=Samples(label);
+            var clip=AudioClip.Create(label,samples.Length,1,SampleRate,false); clip.SetData(samples,0); clips.Add(clip); return clip;
+        }
+        static float[] SynthTone(float frequency,float seconds,float endFrequency)
+        {
+            const int rate=SampleRate; int count=(int)(seconds*rate); var samples=new float[count]; double phase=0;
+            for(int i=0;i<count;i++)
+            {
+                float t=i/(float)rate; float f=Mathf.Lerp(frequency,endFrequency>0?endFrequency:frequency,i/(float)count);
+                phase+=f/rate*Math.PI*2; float edge=Mathf.Min(1,Mathf.Min(t/.005f,(seconds-t)/.012f));
+                samples[i]=(float)Math.Sin(phase)*edge*Mathf.Exp(-t*6)*.22f;
+            }
+            return samples;
+        }
+        static float[] SynthPaint(float duration,int seed,float weight,bool dense=false)
+        {
+            const int rate=SampleRate;
+            var samples=new float[Mathf.CeilToInt(duration*rate)];var random=new System.Random(4927+seed*173);
+            float filtered=0;double phase=0;
+            for(int i=0;i<samples.Length;i++)
+            {
+                float t=i/(float)rate,u=t/duration,white=(float)random.NextDouble()*2-1;
+                filtered=Mathf.Lerp(filtered,white,dense ? .25f : .32f);phase+=Mathf.Lerp(dense ? 110 : 155,dense ? 32 : 48,u)/rate*Math.PI*2;
+                float thud=(float)Math.Sin(phase)*Mathf.Exp(-t*(dense ? 24 : 35))*(dense ? .27f : .19f);
+                float wet=filtered*Mathf.Exp(-t*19)*(.26f+.06f*Mathf.Sin(t*130));
+                float bristle=white*Mathf.Exp(-t*11)*.045f;
+                float edge=Mathf.Clamp01(Mathf.Min(t/.005f,(duration-t)/.012f));
+                samples[i]=Mathf.Clamp((thud+wet+bristle)*edge*weight,-.32f,.32f);
+            }
+            return samples;
+        }
+        static float[] SynthBed()
+        {
+            const int rate=SampleRate;
+            var samples=new float[rate*8]; var random=new System.Random(47); float noise=0;
+            for(int i=0;i<samples.Length;i++)
+            {
+                noise=Mathf.Clamp(noise+((float)random.NextDouble()*2-1)*.035f,-1,1)*.995f;
+                float edge=Mathf.Min(1,Mathf.Min(i/(rate*.005f),(samples.Length-1-i)/(rate*.005f)));
+                samples[i]=noise*edge*.4f;
+            }
+            return samples;
         }
         void CreateAudio()
         {
             sfx=gameObject.AddComponent<AudioSource>(); sfx.playOnAwake=false; sfx.spatialBlend=0; sfx.volume=.55f;
             comboSfx=gameObject.AddComponent<AudioSource>(); comboSfx.playOnAwake=false; comboSfx.spatialBlend=0; comboSfx.volume=.55f;
-            click=Tone("Pigment selected",880,.07f,1120); hit=PaintSound("Wet brush slap",.12f,1,1); win=Tone("Diary complete",523,.55f,1046);
-            skillHit=PaintSound("Heavy paint slap",.17f,2,1.15f);burstHit=PaintSound("Wet pigment burst",.23f,3,1.35f);
-            pureBurst=PaintSound("Concentrated pigment rupture",.29f,10,1.3f,true);
-            criticalHit=PaintSound("Critical wet paint crack",.25f,7,1.4f);
-            shieldHit=PaintSound("Shield paint splash",.14f,4,.8f);shieldBreak=PaintSound("Shield paint rupture",.21f,5,1.1f);
-            enemyHit = PaintSound("Ink contact",.18f,6,1);
-            parry = Tone("Brush parry", 1050, .16f, 565);
-            blockHit=PaintSound("Paint deflection tap",.14f,8,.8f);
-            parrySnap=PaintSound("Wet brush rebound",.16f,9,1.05f);
-            brushSnap=PaintSound("Brush snap",.07f,11,.7f);
+            click=Clip("Pigment selected"); hit=Clip("Wet brush slap"); win=Clip("Diary complete");
+            skillHit=Clip("Heavy paint slap"); burstHit=Clip("Wet pigment burst");
+            pureBurst=Clip("Concentrated pigment rupture");
+            criticalHit=Clip("Critical wet paint crack");
+            shieldHit=Clip("Shield paint splash"); shieldBreak=Clip("Shield paint rupture");
+            enemyHit=Clip("Ink contact");
+            parry=Clip("Brush parry");
+            blockHit=Clip("Paint deflection tap");
+            parrySnap=Clip("Wet brush rebound");
+            brushSnap=Clip("Brush snap");
             ambient=gameObject.AddComponent<AudioSource>(); ambient.playOnAwake=false; ambient.loop=true; ambient.volume=.12f;
-            const int rate=22050;
-            var bed=CreateClip("Forest wind","bed|Forest wind",rate,()=>
-            {
-                var samples=new float[rate*8]; var random=new System.Random(47); float noise=0;
-                for(int i=0;i<samples.Length;i++)
-                {
-                    noise=Mathf.Clamp(noise+((float)random.NextDouble()*2-1)*.035f,-1,1)*.995f;
-                    float edge=Mathf.Min(1,Mathf.Min(i/(rate*.005f),(samples.Length-1-i)/(rate*.005f)));
-                    samples[i]=noise*edge*.4f;
-                }
-                return samples;
-            });
-            ambient.clip=bed; ambient.Play();
-        }
-        AudioClip PaintSound(string label,float duration,int seed,float weight,bool dense=false)
-        {
-            const int rate=22050;
-            return CreateClip(label,$"paint|{label}|{duration}|{seed}|{weight}|{dense}",rate,()=>
-            {
-                var samples=new float[Mathf.CeilToInt(duration*rate)];var random=new System.Random(4927+seed*173);
-                float filtered=0;double phase=0;
-                for(int i=0;i<samples.Length;i++)
-                {
-                    float t=i/(float)rate,u=t/duration,white=(float)random.NextDouble()*2-1;
-                    filtered=Mathf.Lerp(filtered,white,dense ? .25f : .32f);phase+=Mathf.Lerp(dense ? 110 : 155,dense ? 32 : 48,u)/rate*Math.PI*2;
-                    float thud=(float)Math.Sin(phase)*Mathf.Exp(-t*(dense ? 24 : 35))*(dense ? .27f : .19f);
-                    float wet=filtered*Mathf.Exp(-t*19)*(.26f+.06f*Mathf.Sin(t*130));
-                    float bristle=white*Mathf.Exp(-t*11)*.045f;
-                    float edge=Mathf.Clamp01(Mathf.Min(t/.005f,(duration-t)/.012f));
-                    samples[i]=Mathf.Clamp((thud+wet+bristle)*edge*weight,-.32f,.32f);
-                }
-                return samples;
-            });
+            ambient.clip=Clip("Forest wind"); ambient.Play();
         }
         void PlayImpact(TurnResult result,bool finishing=true)
         {
