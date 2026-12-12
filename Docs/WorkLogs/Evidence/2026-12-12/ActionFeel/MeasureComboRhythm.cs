@@ -35,5 +35,5 @@ while(Time.realtimeSinceStartupAsDouble<end && contacts.Count<def.AttackHits)
 }
 var gaps=new List<string>(); for(int i=1;i<contacts.Count;i++)gaps.Add(((contacts[i]-contacts[i-1])*1000).ToString("0"));
 var line=$"mode={mode} painter={m.Painters[actor].Name} motion={def.AttackMotion} hits={def.AttackHits} interval={def.FollowupContactSeconds(1)*1000:0}ms contacts={contacts.Count} gapsMs={string.Join("/",gaps)} judgments={string.Join("/",grades)}";
-File.AppendAllText(Dir+"Runs/Rhythm-After.txt",line+"\n");
+File.AppendAllText(Dir+"Runs/Rhythm-Longer.txt",line+"\n");
 return line;

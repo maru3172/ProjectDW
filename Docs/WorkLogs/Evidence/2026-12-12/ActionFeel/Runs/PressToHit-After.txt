@@ -1,0 +1,3 @@
+pressedEarlyMs=79 pressToHitMs=41 judgment=Perfect!
+pressedEarlyMs=80 pressToHitMs=9 judgment=Perfect!
+pressedEarlyMs=75 pressToHitMs=9 judgment=Perfect!
