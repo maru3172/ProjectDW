@@ -813,6 +813,20 @@ namespace ProjectDW.Presentation
                 else if((kind=="잔불" || kind=="주황") && result.Recipe.Burn>0 && !result.Recipe.Spreads)shape=ImpactShape.Scorch;
             }
             if(result.Reaction!=null)feedback?.EmitReaction(shape,landing+Vector3.back*.6f,color,result.Reaction,power,result.Critical && overrideKind==null);
+            // Chain finisher: each further mixed reaction in the turn bursts harder. Damage stops growing at the cap,
+            // the spectacle keeps building: wave + gold (2), bloom + heavy recoil (3), extra blast (4+). Camera stays fixed.
+            if(result.ChainStep>=2 && overrideKind==null)
+            {
+                int step=result.ChainStep;float chain=Mathf.Min(step-1,4);
+                feedback?.Emit(ImpactShape.Wave,landing+Vector3.back*.7f,color,.9f+.4f*chain);
+                feedback?.Emit(ImpactShape.Spread,landing+Vector3.back*.72f,Palette.Gold,.6f+.3f*chain);
+                if(step>=3)
+                {
+                    feedback?.Emit(ImpactShape.Bloom,landing+Vector3.back*.74f,Color.Lerp(color,Palette.Gold,.35f),.8f+.3f*chain);
+                    if(hitEnemy)feedback?.KickAs(EnemyArt(hitEnemy),1.1f+.25f*chain,1,ImpactMotion.Critical);
+                }
+                if(step>=4)feedback?.Emit(ImpactShape.Blast,landing+Vector3.back*.76f,color,1.1f+.25f*chain);
+            }
             else if(result.Critical && overrideKind==null)feedback?.EmitCritical(shape,landing+Vector3.back*.6f,color,power);
             else feedback?.Emit(shape,landing+Vector3.back*.6f,color,power);
             if(overrideKind==null && result.Recipe?.Vulnerability>0 && shape!=ImpactShape.Fracture)

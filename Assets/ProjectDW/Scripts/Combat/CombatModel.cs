@@ -83,6 +83,9 @@ namespace ProjectDW.Combat
         public int Shielded { get; }
         public int DamageReduced { get; }
         public int ExposureGranted { get; }
+        // Order of this reaction among the distinct reactions set off in the current player turn (0 = no reaction).
+        public int ChainStep { get; }
+        public int ChainBonus { get; }
         public Pigment Actor { get; }
         public int TargetIndex { get; }
         public double ConsumedPercent { get; }
@@ -97,8 +100,8 @@ namespace ProjectDW.Combat
         public TurnResult(MixRecipe recipe, TimingGrade grade, int outgoing, int incoming,
             int healed, bool stopped, bool brokeGuard, Pigment actor = Pigment.Red, int targetIndex = 0, double consumedPercent = 0,
             AttackSource source = AttackSource.Normal, PaintStrength strength = PaintStrength.Weak,
-            MixReaction reaction = null, double incomingPercent = 0, int shielded = -1, int damageReduced = 0, int exposureGranted = 0, int actorIndex = -1, int chargeGained = 0, string passiveTriggered = "", IReadOnlyList<SplashImpact> splashes = null, IReadOnlyList<AllyImpact> allies = null, IReadOnlyList<TurnResult> steps = null,EnemyEffectState? targetEffects=null,StrikeImpact contact=null)
-        { Contact=contact;TargetEffects=targetEffects; Steps=steps ?? Array.Empty<TurnResult>(); ActorIndex=actorIndex; ChargeGained=chargeGained; PassiveTriggered=passiveTriggered; Splashes=splashes ?? Array.Empty<SplashImpact>(); Allies=allies ?? Array.Empty<AllyImpact>(); Recipe = recipe; Grade = grade; Outgoing = outgoing; Incoming = incoming;
+            MixReaction reaction = null, double incomingPercent = 0, int shielded = -1, int damageReduced = 0, int exposureGranted = 0, int actorIndex = -1, int chargeGained = 0, string passiveTriggered = "", IReadOnlyList<SplashImpact> splashes = null, IReadOnlyList<AllyImpact> allies = null, IReadOnlyList<TurnResult> steps = null,EnemyEffectState? targetEffects=null,StrikeImpact contact=null,int chainStep=0,int chainBonus=0)
+        { ChainStep=chainStep;ChainBonus=chainBonus;Contact=contact;TargetEffects=targetEffects; Steps=steps ?? Array.Empty<TurnResult>(); ActorIndex=actorIndex; ChargeGained=chargeGained; PassiveTriggered=passiveTriggered; Splashes=splashes ?? Array.Empty<SplashImpact>(); Allies=allies ?? Array.Empty<AllyImpact>(); Recipe = recipe; Grade = grade; Outgoing = outgoing; Incoming = incoming;
             Healed = healed; Stopped = stopped; BrokeGuard = brokeGuard; Actor = actor; TargetIndex = targetIndex; ConsumedPercent = consumedPercent;
             Source=source; Strength=strength; Reaction=reaction; IncomingPercent=incomingPercent;
             Shielded=shielded>=0 ? shielded : recipe?.Shield ?? 0; DamageReduced=damageReduced; ExposureGranted=exposureGranted; }
@@ -107,7 +110,7 @@ namespace ProjectDW.Combat
                 Shielded,DamageReduced,ExposureGranted,ActorIndex,ChargeGained,PassiveTriggered,Splashes,Allies,Steps,TargetEffects,Contact);
         internal TurnResult WithTargetEffects(EnemyEffectState effects)
             => new TurnResult(Recipe,Grade,Outgoing,Incoming,Healed,Stopped,BrokeGuard,Actor,TargetIndex,ConsumedPercent,Source,Strength,Reaction,IncomingPercent,
-                Shielded,DamageReduced,ExposureGranted,ActorIndex,ChargeGained,PassiveTriggered,Splashes,Allies,Steps,effects,Contact);
+                Shielded,DamageReduced,ExposureGranted,ActorIndex,ChargeGained,PassiveTriggered,Splashes,Allies,Steps,effects,Contact,ChainStep,ChainBonus);
     }
 
     public sealed class ColorEcho
@@ -157,8 +160,14 @@ namespace ProjectDW.Combat
         public int Damage { get; }
         public int Healing { get; }
         public int Shield { get; }
-        internal MixReaction(MixRecipe recipe,Pigment baseColor,double basePercent,Pigment finishColor,double finishPercent,IReadOnlyList<PaintLayer> remainingPaint=null,double contributionPercent=100)
+        // Potency multiplies every amount of the reaction (chain finisher). 1 = the reaction as painted.
+        public double Potency { get; }
+        internal MixReaction WithPotency(double potency)
+            => new MixReaction(Recipe,BaseColor,BasePercent,FinishColor,FinishPercent,RemainingPaint,ContributionPercent,potency);
+        internal int Boost(int value) => value<=0 ? 0 : (int)Math.Round(value*Potency,MidpointRounding.AwayFromZero);
+        internal MixReaction(MixRecipe recipe,Pigment baseColor,double basePercent,Pigment finishColor,double finishPercent,IReadOnlyList<PaintLayer> remainingPaint=null,double contributionPercent=100,double potency=1)
         {
+            Potency=potency<=0 ? 1 : potency;
             ContributionPercent=Math.Max(0,Math.Min(100,contributionPercent));
             RemainingPaint=remainingPaint ?? Array.Empty<PaintLayer>();
             Recipe=recipe; BaseColor=baseColor; BasePercent=basePercent; FinishColor=finishColor; FinishPercent=finishPercent;
@@ -177,12 +186,12 @@ namespace ProjectDW.Combat
             int echoDamage=0,echoHealing=0,echoShield=0; double echoControl=0;
             foreach(var echo in Echoes) { echoDamage+=echo.Damage; echoHealing+=echo.Healing; echoShield+=echo.Shield; echoControl+=echo.Control; }
             EchoDamage=echoDamage; EchoHealing=echoHealing; EchoShield=echoShield; EchoControl=echoControl;
-            Damage=Scale(recipe.Damage,Fullness*redBias*FinishBias(Pigment.Red))+EchoDamage;
-            Healing=Scale(recipe.Healing,Fullness*whiteBias*FinishBias(Pigment.White))+EchoHealing;
-            Shield=Scale(recipe.Shield,Fullness*yellowBias*FinishBias(Pigment.Yellow))+EchoShield;
-            GuardPenetration=recipe.Pierces ? blueDose : 0;
-            PrimaryControl=recipe.StopsCharge ? blueDose : 0;
-            ExposureBonus=recipe.Name=="보라" ? Scale(5,Fullness*2*Share(Pigment.Blue)*FinishBias(Pigment.Blue)) : 0;
+            Damage=Boost(Scale(recipe.Damage,Fullness*redBias*FinishBias(Pigment.Red))+EchoDamage);
+            Healing=Boost(Scale(recipe.Healing,Fullness*whiteBias*FinishBias(Pigment.White))+EchoHealing);
+            Shield=Boost(Scale(recipe.Shield,Fullness*yellowBias*FinishBias(Pigment.Yellow))+EchoShield);
+            GuardPenetration=recipe.Pierces ? Math.Min(1,blueDose*Potency) : 0;
+            PrimaryControl=recipe.StopsCharge ? Math.Min(1,blueDose*Potency) : 0;
+            ExposureBonus=recipe.Name=="보라" ? Boost(Scale(5,Fullness*2*Share(Pigment.Blue)*FinishBias(Pigment.Blue))) : 0;
         }
         static int Scale(int value,double scale) => (int)Math.Round(value*scale,MidpointRounding.AwayFromZero);
     }
@@ -194,6 +203,8 @@ namespace ProjectDW.Combat
         public const int MaxEnemyHealth = 190;
         public const int CounterDamage = 6;
         public const int BaseDamage = 6;
+        // Chain finisher multiplier by step: 2nd different mixed reaction x1.25, 3rd and later x1.5.
+        public static double ChainPotency(int step) => step>=3 ? 1.5 : step==2 ? 1.25 : 1;
         public const int TurnActionLimit = 3;
         public const double PaintWashAmount = 25;
         int? comboDamageOverride;
@@ -262,6 +273,18 @@ namespace ProjectDW.Combat
         public PainterState SelectedPainter => SelectedPainterIndex>=0 && SelectedPainterIndex<painters.Count ? painters[SelectedPainterIndex] : null;
         readonly List<Pigment> selected = new List<Pigment>(1);
         readonly HashSet<int> acted = new HashSet<int>();
+        // Distinct mixed reactions set off in the current player turn, for the chain finisher bonus.
+        readonly HashSet<string> chainedReactions=new HashSet<string>();
+        public int ChainedReactionCount => chainedReactions.Count;
+        static string ChainKey(MixRecipe recipe) => recipe==null ? "" : recipe.First+"+"+recipe.Second;
+        internal string[] ChainSnapshot(){var keys=new string[chainedReactions.Count];chainedReactions.CopyTo(keys);return keys;}
+        // A combo is resolved once with the first grade and finally replayed from a pre-attack copy; keep the chain
+        // record equal to the reactions that were actually delivered.
+        internal void RestoreChain(string[] before,TurnResult delivered)
+        {
+            chainedReactions.Clear();chainedReactions.UnionWith(before);
+            foreach(var step in delivered.Steps) if(step.Reaction!=null && !step.Reaction.IsPure && step.Source!=AttackSource.Counter) chainedReactions.Add(ChainKey(step.Reaction.Recipe));
+        }
         readonly List<EnemyState> enemies = new List<EnemyState>();
         readonly List<PainterState> painters = new List<PainterState>();
         readonly IReadOnlyList<PainterState> painterView;
@@ -539,6 +562,7 @@ namespace ProjectDW.Combat
                 new EnemyEffectState(target).ApplyTo(clone);copy.enemies.Add(clone);
             }
             foreach(int id in acted)copy.acted.Add(id);
+            copy.chainedReactions.UnionWith(chainedReactions);
             return copy;
         }
         internal TurnResult PreviewCombo(int painterIndex,bool skill,TimingGrade grade,int targetIndex,int? damage=null,double? paint=null,double? threshold=null)
@@ -624,6 +648,14 @@ namespace ProjectDW.Combat
             if(bonus>0) passiveText=painter.Definition.PassiveName;
             int skillDamage=firstStep && source==AttackSource.Skill ? passive==PainterPassive.Ember ? 12 : passive==PainterPassive.Afterglow ? 6 : 0 : 0;
             int direct=firstStep ? source==AttackSource.Counter ? CounterDamage*(grade==TimingGrade.Perfect ? 2 : 1) : BaseDamage : 0;
+            // Chain finisher: each new, different mixed reaction in one player turn raises the whole reaction (damage and
+            // every effect) by ChainPotency. Pure single-color reactions stay out of the chain; they are already the strongest blasts.
+            int chainStep=0,chainBonus=0;
+            if(reaction!=null && !reaction.IsPure && source!=AttackSource.Counter && chainedReactions.Add(ChainKey(reaction.Recipe)))
+            {
+                chainStep=chainedReactions.Count;double potency=ChainPotency(chainStep);
+                if(potency>1){int plain=reaction.Damage;reaction=reaction.WithPotency(potency);chainBonus=reaction.Damage-plain;}
+            }
             int raw=direct+(reaction?.Damage ?? 0)+timing+target.ExposureBonus+bonus+skillDamage;
             int hit=intent.Guard && !target.Stopped && !(source==AttackSource.Skill && passive==PainterPassive.Prism) ? (int)Math.Ceiling(raw*(.35+.65*(reaction?.GuardPenetration ?? 0))) : raw;
             if(ProtectorIndex(index)>=0 && !(source==AttackSource.Skill && passive==PainterPassive.Prism))hit=(int)Math.Ceiling(hit*(.65+.35*(reaction?.GuardPenetration ?? 0)));
@@ -760,7 +792,7 @@ namespace ProjectDW.Combat
                 if(healing>0 || ward>0 || charge>0) allies.Add(new AllyImpact(i,healing,ward,Math.Max(0,charge)));
             }
             return new TurnResult(reaction?.Recipe,grade,hit,0,heal,stopped,intent.Guard && target.ExposureBonus>=5,painter.Color,index,reaction?.TotalPercent ?? 0,
-                source,strength,reaction,incoming,shield,reduced,target.ExposureBonus,actorIndex,painter.Charge-chargeBefore,passiveText,splashes.AsReadOnly(),allies.AsReadOnly(),targetEffects:new EnemyEffectState(target));
+                source,strength,reaction,incoming,shield,reduced,target.ExposureBonus,actorIndex,painter.Charge-chargeBefore,passiveText,splashes.AsReadOnly(),allies.AsReadOnly(),targetEffects:new EnemyEffectState(target),chainStep:chainStep,chainBonus:chainBonus);
         }
         void ApplyPigmentTraits(EnemyState target,PainterState painter,MixReaction reaction,int damage,ref int healing,ref int shield,bool canControl)
         {
@@ -768,10 +800,10 @@ namespace ProjectDW.Combat
             var recipe=reaction.Recipe; double fullness=reaction.Fullness;
             foreach(var echo in reaction.Echoes)
             {
-                if(echo.Burn>0) { target.Burn=Math.Max(target.Burn,echo.Burn); target.BurnTurns=2; }
-                if(echo.Vulnerability>0) target.ExposureBonus=Math.Max(target.ExposureBonus,echo.Vulnerability);
+                if(echo.Burn>0) { target.Burn=Math.Max(target.Burn,reaction.Boost(echo.Burn)); target.BurnTurns=2; }
+                if(echo.Vulnerability>0) target.ExposureBonus=Math.Max(target.ExposureBonus,reaction.Boost(echo.Vulnerability));
             }
-            int Scale(int value) => Math.Max(value>0 ? 1 : 0,(int)Math.Round(value*fullness,MidpointRounding.AwayFromZero));
+            int Scale(int value) => Math.Max(value>0 ? 1 : 0,(int)Math.Round(value*fullness*reaction.Potency,MidpointRounding.AwayFromZero));
             if(recipe.Burn>0) { target.Burn=Math.Max(target.Burn,Scale(recipe.Burn)); target.BurnTurns=2; }
             if(recipe.Vulnerability>0) target.ExposureBonus=Math.Max(target.ExposureBonus,Scale(recipe.Vulnerability));
             if(recipe.Suppression>0 && canControl) target.DamageReduction=Math.Max(target.DamageReduction,Scale(recipe.Suppression));
@@ -834,7 +866,7 @@ namespace ProjectDW.Combat
             {
                 int next = enemies.FindIndex(enemyCursor + 1, e => e.Alive);
                 if (next >= 0) { enemyCursor = next; PickDefender(); enemyActionApplied = false; return true; }
-                Turn++; BattleTurn++; acted.Clear();actionsSpent=0;
+                Turn++; BattleTurn++; acted.Clear();actionsSpent=0;chainedReactions.Clear();
                 foreach(var painter in painters) painter.Shield=0;
                 foreach (var enemy in enemies) { enemy.Stopped = false; enemy.DamageReduction=0; }
                 PrepareRegionalTraits();
@@ -873,7 +905,7 @@ namespace ProjectDW.Combat
             }
             Turn = 0;
             PrepareRegionalTraits();
-            TargetIndex = 0; enemyCursor = 0; DefenderIndex=0; acted.Clear();actionsSpent=0;
+            TargetIndex = 0; enemyCursor = 0; DefenderIndex=0; acted.Clear();actionsSpent=0;chainedReactions.Clear();
             foreach(var painter in painters) painter.Shield=0;
             enemyActionApplied = false;
             counterPending = false;counterGrade=TimingGrade.Miss;

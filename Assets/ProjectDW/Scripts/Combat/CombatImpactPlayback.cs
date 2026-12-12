@@ -154,6 +154,7 @@ namespace ProjectDW.Combat
         public TurnResult LastHit { get; private set; }
         public TurnResult Result { get; private set; }
         public CombatImpactPlayback Delivery { get; private set; }
+        string[] chainBefore=Array.Empty<string>();
         public ComboAttackPlayback(CombatModel model){this.model=model;}
         public bool TryBegin(TimingGrade first,bool useSkill,out TurnResult initial)
         {
@@ -161,6 +162,7 @@ namespace ProjectDW.Combat
             painter=model.SelectedPainterIndex;target=model.TargetIndex;skill=useSkill;FirstGrade=first;
             baseline=model.CaptureAttackState(target);HitCount=model.Painters[painter].Definition.AttackHits;
             for(int i=0;i<3;i++){var plan=baseline.PreviewCombo(painter,skill,(TimingGrade)i,target);strikes[i]=plan.Contact?.Result ?? plan.Steps[0];}
+            chainBefore=model.ChainSnapshot();
             var rewind=new CombatImpactPlayback(model);
             if(!model.TryResolve(first,out initial,skill ? AttackSource.Skill : AttackSource.Timed))return false;
             rewind.Defer(initial);begun=true;return true;
@@ -180,6 +182,7 @@ namespace ProjectDW.Combat
                 var aggregate=(TimingGrade)(gradeSum/next);
                 Result=baseline.PreviewCombo(painter,skill,aggregate,target,damage,paint,threshold);
                 Delivery=new CombatImpactPlayback(model);Delivery.Defer(Result,true);Delivery.AdoptDeliveredStrike();Complete=true;
+                model.RestoreChain(chainBefore,Result);
             }
             return true;
         }

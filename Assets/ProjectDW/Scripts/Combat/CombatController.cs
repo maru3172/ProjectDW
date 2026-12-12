@@ -693,6 +693,9 @@ namespace ProjectDW.Combat
         }
         void PlayImpact(TurnResult result,bool finishing=true)
         {
+            // Chain finisher: every further mixed reaction in the turn rings higher and louder.
+            if(result.ChainStep>=2 && SoundEnabled && comboSfx && burstHit)
+            {comboSfx.pitch=Mathf.Min(1.7f,1+.15f*(result.ChainStep-1));comboSfx.PlayOneShot(burstHit,Mathf.Min(1,.55f+.15f*(result.ChainStep-1)));}
             if(result.Reaction!=null)
             {if(SoundEnabled && sfx && burstHit)sfx.PlayOneShot(result.Reaction.IsPure ? pureBurst : burstHit,new ReactionFeedbackProfile(result.Reaction).Sound);}
             else if(SoundEnabled && sfx)sfx.PlayOneShot(result.Source==AttackSource.Skill || result.Source==AttackSource.Counter ? skillHit : hit,finishing ? 1 : .65f);
