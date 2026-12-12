@@ -1,0 +1,4 @@
+mode=perfect painter=노아 motion=Cross hits=2 interval=440ms contacts=2 gapsMs=520 judgments=Perfect!/Perfect!
+mode=good painter=노아 motion=Cross hits=2 interval=440ms contacts=2 gapsMs=669 judgments=Good/Good
+mode=perfect painter=노아 motion=Cross hits=2 interval=440ms contacts=2 gapsMs=536 judgments=Perfect!/Perfect!
+mode=good painter=노아 motion=Cross hits=2 interval=440ms contacts=2 gapsMs=670 judgments=Good/Good
