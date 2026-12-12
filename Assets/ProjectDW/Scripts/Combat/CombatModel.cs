@@ -196,6 +196,18 @@ namespace ProjectDW.Combat
         static int Scale(int value,double scale) => (int)Math.Round(value*scale,MidpointRounding.AwayFromZero);
     }
 
+    public readonly struct ChoiceForecast
+    {
+        public readonly bool Valid,Kills;
+        public readonly int Damage,Reactions,ChainStep;
+        public readonly double PaintAfter;
+        public readonly Pigment? BaseColor;
+        public readonly Pigment Actor;
+        public readonly MixReaction FirstReaction;
+        public ChoiceForecast(bool valid,int damage,bool kills,double paintAfter,Pigment? baseColor,Pigment actor,MixReaction firstReaction,int reactions,int chainStep)
+        {Valid=valid;Damage=damage;Kills=kills;PaintAfter=paintAfter;BaseColor=baseColor;Actor=actor;FirstReaction=firstReaction;Reactions=reactions;ChainStep=chainStep;}
+    }
+
     // Each painter acts once; reactions are resolved against paint on the chosen enemy.
     public sealed class CombatModel
     {
@@ -576,6 +588,15 @@ namespace ProjectDW.Combat
         {
             var original=enemies[targetIndex];var copy=new EnemyState(original.Name,original.MaxHealth,original.IsBoss,original.Trait,original.Species){Health=original.Health};
             new EnemyEffectState(original).ApplyTo(copy);var reactions=FillPaint(copy,actor,0);return reactions.Count>0 ? reactions[0] : null;
+        }
+        // Structured forecast for the HUD to draw as colors and numbers (same simulation as ChoicePreview).
+        public ChoiceForecast ForecastChoice(int painterIndex,bool skill=false,int targetIndex=-1)
+        {
+            var copy=PreviewAction(painterIndex,skill,TimingGrade.Perfect,out var result,targetIndex);if(copy==null)return default;
+            var target=enemies[copy.TargetIndex];
+            MixReaction first=null;int reactions=0,chain=0;
+            foreach(var step in result.Steps)if(step.Reaction!=null){reactions++;if(first==null){first=step.Reaction;chain=step.ChainStep;}}
+            return new ChoiceForecast(true,target.Health-copy.Target.Health,!copy.Target.Alive,copy.Target.PaintPercent,target.Paint,painters[painterIndex].Color,first,reactions,chain);
         }
         public string ChoicePreview(int painterIndex,bool skill=false,int targetIndex=-1)
         {

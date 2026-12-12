@@ -264,7 +264,9 @@ namespace ProjectDW.UI
             var focused=model.SelectedPainter;
             talentLabel.gameObject.SetActive(choosing);previewLabel.gameObject.SetActive(choosing);
             talentLabel.text=focused==null ? "화가 선택" : focused.Name;
-            previewLabel.text=focused==null ? "" : model.ActionPreview(!model.CanAct(model.SelectedPainterIndex) && model.CanUseSkill(model.SelectedPainterIndex));
+            bool focusedSkill=!model.CanAct(model.SelectedPainterIndex) && model.CanUseSkill(model.SelectedPainterIndex);
+            string focusedForecast=focused==null ? "" : CardForecast(model,model.SelectedPainterIndex,focusedSkill,model.TargetIndex,true);
+            previewLabel.text=focused==null ? "" : focusedForecast.Length>0 ? "<size=130%>"+focusedForecast+"</size>" : model.ActionPreview(focusedSkill);
             skill.interactable=!controller.Paused && model.CanUseSkill(model.SelectedPainterIndex);
             skillLabel.text=focused?.SkillReady==true ? $"스킬 · {focused.Definition.SkillCost}" : $"스킬 {focused?.Charge ?? 0}/50";
             var forecastModel=model;
@@ -274,8 +276,8 @@ namespace ProjectDW.UI
                 if(!visible) continue;
                 var painter=model.Painters[i]; bool ready=painter.SkillReady;
                 bool canAttack=forecastModel!=null && forecastModel.CanAct(i),canSkill=forecastModel!=null && forecastModel.CanUseSkill(i);
-                string forecast=choosing && forecastModel!=null ? forecastModel.ChoicePreview(i,!canAttack && canSkill,model.TargetIndex) : "";
-                chargeLabels[i].text=$"{painter.Name} · {(painter.Alive ? painter.Charge+"%" : "쓰러짐")}\n"+(forecast.Length>0 ? forecast : !painter.Alive ? "휴식" : model.HasActed(i) ? "공격 완료" : "행동 가능");
+                string forecast=choosing && forecastModel!=null ? CardForecast(forecastModel,i,!canAttack && canSkill,model.TargetIndex) : "";
+                chargeLabels[i].text=$"{painter.Name} · {(painter.Alive ? painter.Charge+"%" : "쓰러짐")}\n"+(forecast.Length>0 ? forecast : !painter.Alive ? "휴식" : model.HasActed(i) ? $"<color=#{Hex(Palette.Muted)}>완료</color>" : "▶");
                 partyCards[i].image.color=painter.Alive ? Palette.PigmentColor(painter.Color) : Palette.Muted;
                 partyCards[i].interactable=!controller.Paused && forecastModel!=null && forecastModel.CanSelectPainter(i);
                 bool selected=painter.Alive && (model.SelectedPainterIndex==i || controller.ActivePainterIndex==i);
@@ -297,14 +299,16 @@ namespace ProjectDW.UI
                 {
                     var state=model.Enemies[i];
                     var marks=new List<string>();
-                    if(state.Burn>0 && state.BurnTurns>0) marks.Add($"<color=#EDB08A>잔불 {state.Burn}</color>");
-                    if(state.Stopped)marks.Add("<color=#C2D6AB>저지</color>");else if(state.DamageReduction>0)marks.Add($"<color=#C2D6AB>약화 {state.DamageReduction}</color>");
-                    if(model.ProtectorIndex(i)>=0)marks.Add("<color=#ECC365>엄호</color>");
-                    if(state.ExposureBonus>0) marks.Add($"<color=#D6BFE3>약점 {state.ExposureBonus}</color>");
+                    // Icons and numbers instead of sentences; colors match the paint that causes each state.
+                    if(state.Burn>0 && state.BurnTurns>0) marks.Add($"<color=#EDB08A>♨{state.Burn}</color>");
+                    if(state.Stopped)marks.Add("<color=#C2D6AB>■</color>");else if(state.DamageReduction>0)marks.Add($"<color=#C2D6AB>▽{state.DamageReduction}</color>");
+                    if(model.ProtectorIndex(i)>=0)marks.Add("<color=#ECC365>◇</color>");
+                    if(state.ExposureBonus>0) marks.Add($"<color=#D6BFE3>▲{state.ExposureBonus}</color>");
                     var plan=model.IntentFor(i);
-                    string next=state.Stopped ? "행동 봉쇄" : plan.Guard ? state.ExposureBonus>=5 ? "호위 해제" : "호위" : $"{(plan.CleansesPaint ? "지우기25 · " : "")}{(plan.Charge ? "돌진" : plan.Ranged ? "원거리" : "근접")} {Mathf.Max(0,plan.Damage-state.DamageReduction)} · {(plan.Ranged ? "막기" : "패링")}";
-                    string regional=state.CounterReady && !state.Stopped ? "<color=#ECC365>가시 반격 준비</color>" : state.IceArmor>0 ? $"<color=#B9E3EE>얼음 갑옷 {state.IceArmor}</color>" : state.Trait==EnemyTrait.BellKeeper && !state.Stopped ? "<color=#ECC365>경종 지원 +2</color>" : "";
-                    statusLabels[i].text=next+(regional.Length>0 ? "\n"+regional : "")+(marks.Count>0 ? "\n"+string.Join(" · ",marks) : "");
+                    string next=state.Stopped ? "<color=#C2D6AB>■</color>" : plan.Guard ? state.ExposureBonus>=5 ? "<color=#D6BFE3>◇▲</color>" : "<color=#ECC365>◆◆</color>"
+                        : $"{(plan.CleansesPaint ? "<color=#B9E3EE>○-25</color> " : "")}<size=120%>{(plan.Charge ? "≫" : plan.Ranged ? "↗" : "▼")}</size>{Mathf.Max(0,plan.Damage-state.DamageReduction)} {(plan.Ranged ? "<color=#B9E3EE>◆</color>" : "<color=#ECC365>◈</color>")}";
+                    string regional=state.CounterReady && !state.Stopped ? "<color=#ECC365>※</color>" : state.IceArmor>0 ? $"<color=#B9E3EE>◎{state.IceArmor}</color>" : state.Trait==EnemyTrait.BellKeeper && !state.Stopped ? "<color=#ECC365>♪+2</color>" : "";
+                    statusLabels[i].text="<size=150%>"+next+(regional.Length>0 ? "  "+regional : "")+(marks.Count>0 ? "\n"+string.Join(" ",marks) : "")+"</size>";
                 }
                 bool stackVisible=visible && model.Enemies[i].Alive && !controller.Stage.IsStackHidden(i);
                 if(i<model.Enemies.Count && !ReferenceEquals(paintOwners[i],model.Enemies[i]))
@@ -669,6 +673,32 @@ namespace ProjectDW.UI
                 impactLabel.alpha=1-Mathf.InverseLerp(.85f,1.25f,impactAge);
                 if(impactAge>=1.25f) impactLabel.gameObject.SetActive(false);
             }
+        }
+        static string Hex(Color color)=>ColorUtility.ToHtmlStringRGB(color);
+        // A filled glyph with its own ink outline drawn on top (same advance width), so it reads on any card color.
+        static string Dot(Color color,string glyph="●")=>$"<color=#{Hex(color)}>{glyph}</color><space=-1em><color=#302737>{(glyph=="◆" ? "◇" : glyph=="★" ? "☆" : "○")}</color>";
+        // What this painter would do now, drawn instead of described: bold damage, the paint on the target and the
+        // painter's paint, and the color it turns into (◆ mix, ★ pure) with its chain or pure multiplier in gold.
+        static string CardForecast(CombatModel model,int painterIndex,bool skill,int targetIndex,bool showActor=false)
+        {
+            var forecast=model.ForecastChoice(painterIndex,skill,targetIndex);
+            if(!forecast.Valid) return "";
+            var text=new System.Text.StringBuilder();
+            text.Append($"<b>{forecast.Damage}</b>  ");
+            if(forecast.BaseColor.HasValue) text.Append(Dot(Palette.PigmentColor(forecast.BaseColor.Value)));
+            if(showActor || !forecast.BaseColor.HasValue) text.Append(Dot(Palette.PigmentColor(forecast.Actor)));
+            var reaction=forecast.FirstReaction;
+            if(reaction!=null)
+            {
+                text.Append($"→<size=125%>{Dot(Palette.ReactionColor(reaction),reaction.IsPure ? "★" : "◆")}</size>");
+                double multiplier=reaction.IsPure ? CombatModel.PurePotency : CombatModel.ChainPotency(forecast.ChainStep);
+                if(multiplier>1) text.Append($"<color=#{Hex(Palette.Gold)}>×{multiplier:0.##}</color>");
+                if(forecast.Reactions>1) text.Append($"<size=80%>+{forecast.Reactions-1}</size>");
+            }
+
+            if(forecast.Kills) text.Append($" <color=#{Hex(Palette.Gold)}>처치</color>");
+            else if(reaction==null) text.Append($" {forecast.PaintAfter:0}%");
+            return text.ToString();
         }
         void OnDestroy() { if(controller) controller.Changed-=Refresh; }
     }
