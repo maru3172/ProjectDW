@@ -80,7 +80,7 @@ namespace ProjectDW.Combat
         bool defenseWindowOpen;
         AudioSource sfx, ambient;
         readonly List<AudioClip> clips=new List<AudioClip>();
-        AudioClip click, hit, skillHit,burstHit,pureBurst,criticalHit,shieldHit,shieldBreak,enemyHit, parry,blockHit,parrySnap, win;
+        AudioClip click, hit, skillHit,burstHit,pureBurst,criticalHit,shieldHit,shieldBreak,enemyHit, parry,blockHit,parrySnap, win, brushSnap;
         public void Configure(BattleStage battleStage,BattleHud battleHud,CinemachineCamera rig)
         { stage=battleStage; hud=battleHud; cameraRig=rig; }
         void Start()
@@ -232,10 +232,23 @@ namespace ProjectDW.Combat
         }
         void QueueAttackInput()
         {
-            if(attackBeat.Open){attackBeat.Submit();return;}
+            if(attackBeat.Open)
+            {
+                bool wasAwaiting=attackBeat.Awaiting;attackBeat.Submit();
+                if(wasAwaiting && attackBeat.Grade.HasValue)ConfirmPress(attackBeat.Grade.Value);
+                return;
+            }
             if (!AwaitingAttackInput || TimingElapsed >= AttackTargetSeconds+CombatModel.GoodWindow) return;
             pendingGrade = CombatModel.JudgeAt(TimingElapsed,AttackTargetSeconds);
+            ConfirmPress(pendingGrade.Value);
             Refresh();
+        }
+        // Immediate feel on the press itself; the judged grade and the contact time stay exactly as before.
+        void ConfirmPress(TimingGrade grade)
+        {
+            int actor=ActivePainterIndex>=0 ? ActivePainterIndex : Model.SelectedPainterIndex;
+            stage.ConfirmSwingInput(actor,grade);
+            if(SoundEnabled && sfx && brushSnap)sfx.PlayOneShot(brushSnap,grade==TimingGrade.Perfect ? .9f : grade==TimingGrade.Good ? .6f : .3f);
         }
         void QueueDefenseInput()
         {
@@ -601,6 +614,7 @@ namespace ProjectDW.Combat
             parry = Tone("Brush parry", 1050, .16f, 565);
             blockHit=PaintSound("Paint deflection tap",.14f,8,.8f);
             parrySnap=PaintSound("Wet brush rebound",.16f,9,1.05f);
+            brushSnap=PaintSound("Brush snap",.07f,11,.7f);
             ambient=gameObject.AddComponent<AudioSource>(); ambient.playOnAwake=false; ambient.loop=true; ambient.volume=.12f;
             const int rate=22050;
             var bed=CreateClip("Forest wind","bed|Forest wind",rate,()=>

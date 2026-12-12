@@ -241,7 +241,7 @@ namespace ProjectDW.Presentation
             feedback?.Dispose(); feedback=null;
             if (world) Release(world.gameObject);
             foreach (var obj in owned) if (obj) Release(obj);
-            owned.Clear(); materials.Clear(); heroes.Clear(); homes.Clear(); brushes.Clear();painterRigs.Clear(); motes.Clear();
+            owned.Clear(); materials.Clear(); heroes.Clear(); homes.Clear(); brushes.Clear();pressPunchPainter=-1;painterRigs.Clear(); motes.Clear();
             paintMaterials.Clear();paintMeshes.Clear();
             allyEffects.Clear(); paintVisuals.Clear(); reactionAccents.Clear();
             hiddenPaintGauges.Clear(); stackPreviews.Clear(); stackPreviewFill.Clear();
@@ -1049,11 +1049,11 @@ namespace ProjectDW.Presentation
             foreach(var ring in painterDamageRings) { ring.State.Clear(); ring.Arc.gameObject.SetActive(false); }
             foreach(var ring in painterHealthRings) if(ring) { ring.SetParent(world,false); ring.gameObject.SetActive(false); }
             foreach(var hero in heroes) if(hero) Release(hero.gameObject);
-            heroes.Clear(); homes.Clear(); brushes.Clear();painterRigs.Clear(); allyEffects.Clear();painterShades.Clear();
+            heroes.Clear(); homes.Clear(); brushes.Clear();pressPunchPainter=-1;painterRigs.Clear(); allyEffects.Clear();painterShades.Clear();
             for(int i=0;i<colors.Count;i++)
             {
                 Pigment pigment=colors[i]; Color color=Palette.PigmentColor(pigment);
-                var home=new Vector3(-5.7f+i*1.28f,0,i%2==0 ? .65f : -1.45f);
+                var home=FormationHome(i,colors.Count);
                 var hero=Root("Painter "+pigment,world,home); homes.Add(home); heroes.Add(hero); Shadow(hero,.4f);
                 var doll=Root("Paper doll",hero,Vector3.zero);
                 var rig=new PainterRig {Body=doll};painterRigs.Add(rig);
@@ -1365,6 +1365,7 @@ namespace ProjectDW.Presentation
         void Update()
         {
             if(paused) return;
+            TickPressPunch(Time.unscaledDeltaTime);
             TickSpatialStage(Time.unscaledDeltaTime);
             if(Application.isPlaying) tellTime+=Time.unscaledDeltaTime;
             float t=Application.isPlaying?Time.unscaledTime:Time.realtimeSinceStartup;
@@ -1372,9 +1373,12 @@ namespace ProjectDW.Presentation
             for(int i=0;i<heroes.Count;i++)
             {
                 var hero=heroes[i]; if(!hero || hero.childCount<2 || i == attacker || playingEnemyAction) continue;
-                hero.GetChild(1).localPosition=new Vector3(0,.025f*Mathf.Sin(t*2+i),0);
-                hero.GetChild(1).localRotation=Quaternion.Euler(0,0,1.1f*Mathf.Sin(t*1.4f+i));
                 bool rest=encounter!=null && !encounter.Finished && encounter.Phase!=BattlePhase.Enemy && encounter.HasActed(i);
+                // Everyone who can still act breathes on the same beat, so no painter reads as "next in line";
+                // painters who already acted settle into a slow, quiet sway of their own.
+                float beat=rest ? Mathf.Sin(t*1.1f+i) : Mathf.Sin(t*2.6f);
+                hero.GetChild(1).localPosition=new Vector3(0,(rest ? .012f : .04f)*beat,0);
+                hero.GetChild(1).localRotation=Quaternion.Euler(0,0,(rest ? .6f : 1.4f)*(rest ? Mathf.Sin(t*.9f+i) : Mathf.Sin(t*1.3f)));
                 float blend=1-Mathf.Exp(-Time.unscaledDeltaTime*18);
                 brushes[i].localPosition=Vector3.Lerp(brushes[i].localPosition,rest ? RestingBrush : HeldBrush,blend);
                 brushes[i].localRotation=Quaternion.Slerp(brushes[i].localRotation,rest ? RestingBrushRotation : Quaternion.identity,blend);
@@ -1415,7 +1419,37 @@ namespace ProjectDW.Presentation
                 feedback.Tick(Time.unscaledDeltaTime);
             }
         }
+        // A two-row diamond in card order: back pair 0,1 and front pair 2,3, the front pair standing in the gaps, so the party
+        // reads as one group instead of a left-to-right queue. The 2x2 cards (0,1 / 2,3) match it.
+        // Position is presentation only; no rule depends on it.
+        static readonly Vector3[] DiamondSlots={new Vector3(-5.60f,0,1.05f),new Vector3(-3.20f,0,1.05f),new Vector3(-4.05f,0,-1.65f),new Vector3(-1.65f,0,-1.65f)};
+        static Vector3 FormationHome(int index,int count)
+            => count<=DiamondSlots.Length && index>=0 && index<DiamondSlots.Length ? DiamondSlots[index] : new Vector3(-5.7f+index*1.28f,0,index%2==0 ? .65f : -1.45f);
         bool skillSwing;
+        int pressPunchPainter=-1;
+        float pressPunchAge=1,pressPunchPower;
+        const float PressPunchSeconds=.14f;
+        // Instant answer to the attack press: a flick of paint from the brush tip and a short brush pop.
+        // It only decorates; timing, grade and the contact moment are unchanged.
+        public void ConfirmSwingInput(int painterIndex,TimingGrade grade)
+        {
+            if(painterIndex<0 || painterIndex>=brushes.Count || !brushes[painterIndex]) return;
+            pressPunchPainter=painterIndex;pressPunchAge=0;
+            pressPunchPower=grade==TimingGrade.Perfect ? 1 : grade==TimingGrade.Good ? .65f : .3f;
+            if(grade==TimingGrade.Miss || feedback==null || encounter==null || painterIndex>=encounter.Painters.Count) return;
+            var tip=brushes[painterIndex].TransformPoint(new Vector3(.42f,1.0f,-.03f));
+            feedback.Emit(ImpactShape.Spread,tip,Palette.PigmentColor(encounter.Painters[painterIndex].Color),grade==TimingGrade.Perfect ? .55f : .35f);
+        }
+        void TickPressPunch(float delta)
+        {
+            if(pressPunchPainter<0) return;
+            pressPunchAge+=delta;
+            var brush=pressPunchPainter<brushes.Count ? brushes[pressPunchPainter] : null;
+            if(!brush) {pressPunchPainter=-1;return;}
+            float t=Mathf.Clamp01(pressPunchAge/PressPunchSeconds);
+            brush.localScale=Vector3.one*(1+.22f*pressPunchPower*Mathf.Sin(t*Mathf.PI));
+            if(t>=1) {brush.localScale=Vector3.one;pressPunchPainter=-1;}
+        }
         public void BeginPlayerSwing(Pigment leadColor, EnemyIntent intent,int painterIndex=-1,bool skill=false)
         {
             skillSwing=skill;
