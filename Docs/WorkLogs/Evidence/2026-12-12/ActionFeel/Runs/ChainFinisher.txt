@@ -1,0 +1,1 @@
+PASS: 40 chain finisher assertions; distinct mixed reactions x1/x1.25/x1.5 on damage and effects, pure excluded, real damage, repeats, forecasts and turn reset.
