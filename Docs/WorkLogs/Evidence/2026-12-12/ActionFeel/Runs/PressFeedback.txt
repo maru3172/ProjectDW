@@ -1,0 +1,1 @@
+pressedEarlyBy=79ms punchPainter=0 punchAge=0.000 resolvedBeforeContact=False punchClearedAfter400ms=True lastJudgment=Perfect!
