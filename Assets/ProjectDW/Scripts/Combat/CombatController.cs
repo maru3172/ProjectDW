@@ -24,7 +24,9 @@ namespace ProjectDW.Combat
         public double End => Target+CombatModel.GoodWindow;
         public bool Awaiting => Open && !Grade.HasValue;
         public bool Ready => Open && (Grade.HasValue && Elapsed>=Target || Elapsed>=End);
-        public void Begin(int part,double target){Part=part;Target=target;started=Time.unscaledTimeAsDouble;Grade=null;Open=true;Changed?.Invoke();}
+        public void Begin(int part,double target){Begin(part,target,Time.unscaledTimeAsDouble);}
+        // startedAt lets a follow-up beat count from the previous contact, so a hit-stop never pushes the rhythm back.
+        public void Begin(int part,double target,double startedAt){Part=part;Target=target;started=Math.Min(startedAt,Time.unscaledTimeAsDouble);Grade=null;Open=true;Changed?.Invoke();}
         public void Submit(){if(!Awaiting || Elapsed>=End)return;Grade=CombatModel.JudgeAt(Elapsed,Target);Changed?.Invoke();}
         public void Finish(){Grade=Grade ?? TimingGrade.Miss;Open=false;Changed?.Invoke();}
         public void Cancel(){Open=false;Grade=null;Changed?.Invoke();}
@@ -78,7 +80,8 @@ namespace ProjectDW.Combat
         TimingGrade? pendingGrade;
         TimingGrade? defenseGrade;
         bool defenseWindowOpen;
-        AudioSource sfx, ambient;
+        AudioSource sfx, ambient, comboSfx;
+        int comboStreak;
         readonly List<AudioClip> clips=new List<AudioClip>();
         AudioClip click, hit, skillHit,burstHit,pureBurst,criticalHit,shieldHit,shieldBreak,enemyHit, parry,blockHit,parrySnap, win, brushSnap;
         public void Configure(BattleStage battleStage,BattleHud battleHud,CinemachineCamera rig)
@@ -274,6 +277,9 @@ namespace ProjectDW.Combat
         {
             var grade=part==0 ? combo.FirstGrade : attackBeat.Grade ?? TimingGrade.Miss;
             if(!combo.ApplyHit(part,grade,out var fragment))return false;
+            // Each consecutive Perfect in one combo rings a step higher.
+            comboStreak=part==0 ? (grade==TimingGrade.Perfect ? 1 : 0) : grade==TimingGrade.Perfect ? comboStreak+1 : 0;
+            if(comboStreak>=2 && SoundEnabled && comboSfx && brushSnap){comboSfx.pitch=1+.1f*Mathf.Min(comboStreak-1,4);comboSfx.PlayOneShot(brushSnap,.75f);}
             LastJudgment=grade==TimingGrade.Perfect ? "Perfect!" : grade==TimingGrade.Good ? "Good" : "Miss";
             LastMessage=$"{part+1}/{combo.HitCount}타 · {fragment.Outgoing} 피해";
             if(combo.Complete)ApplyContact(combo.Result,combo.Delivery,true,fragment);
@@ -605,6 +611,7 @@ namespace ProjectDW.Combat
         void CreateAudio()
         {
             sfx=gameObject.AddComponent<AudioSource>(); sfx.playOnAwake=false; sfx.spatialBlend=0; sfx.volume=.55f;
+            comboSfx=gameObject.AddComponent<AudioSource>(); comboSfx.playOnAwake=false; comboSfx.spatialBlend=0; comboSfx.volume=.55f;
             click=Tone("Pigment selected",880,.07f,1120); hit=PaintSound("Wet brush slap",.12f,1,1); win=Tone("Diary complete",523,.55f,1046);
             skillHit=PaintSound("Heavy paint slap",.17f,2,1.15f);burstHit=PaintSound("Wet pigment burst",.23f,3,1.35f);
             pureBurst=PaintSound("Concentrated pigment rupture",.29f,10,1.3f,true);

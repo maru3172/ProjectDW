@@ -226,7 +226,15 @@ namespace ProjectDW.Presentation
         public Camera StageCamera => stageCamera;
         public int HeroCount => heroes.Count;
         public int EnemyCount => enemyRoots.Count;
-        public void SetPaused(bool value) { paused=value; }
+        double pausedSeconds,pauseStartedAt;
+        public void SetPaused(bool value)
+        {
+            if(value && !paused) pauseStartedAt=Time.unscaledTimeAsDouble;
+            else if(!value && paused) pausedSeconds+=Time.unscaledTimeAsDouble-pauseStartedAt;
+            paused=value;
+        }
+        // Real time minus paused time, so beats anchored to a contact ignore any pause in between.
+        double ActiveClock => Time.unscaledTimeAsDouble-pausedSeconds-(paused ? Time.unscaledTimeAsDouble-pauseStartedAt : 0);
         public void Configure(Camera camera, Material material) { stageCamera = camera; paperMaterial = material; }
         public void SetMap(MapId value)
         {
@@ -241,7 +249,7 @@ namespace ProjectDW.Presentation
             feedback?.Dispose(); feedback=null;
             if (world) Release(world.gameObject);
             foreach (var obj in owned) if (obj) Release(obj);
-            owned.Clear(); materials.Clear(); heroes.Clear(); homes.Clear(); brushes.Clear();pressPunchPainter=-1;painterRigs.Clear(); motes.Clear();
+            owned.Clear(); materials.Clear(); heroes.Clear(); homes.Clear(); brushes.Clear();brushTrails.Clear();pressPunchPainter=-1;painterRigs.Clear(); motes.Clear();
             paintMaterials.Clear();paintMeshes.Clear();
             allyEffects.Clear(); paintVisuals.Clear(); reactionAccents.Clear();
             hiddenPaintGauges.Clear(); stackPreviews.Clear(); stackPreviewFill.Clear();
@@ -373,9 +381,11 @@ namespace ProjectDW.Presentation
             stroke.sharedMaterial=Mat(Palette.Gold); stroke.positionCount=0; stroke.startWidth=.14f; stroke.endWidth=.04f;
             stroke.numCapVertices=6; stroke.useWorldSpace=true;
             impactCue = Root("Swing cue", world, Vector3.zero);
-            var cue = Ellipse("Cue outline", impactCue, Vector3.zero, new Vector2(.23f, .23f), Palette.Ink);
+            cueCore = Root("Cue core", impactCue, Vector3.zero);
+            var cue = Ellipse("Cue outline", cueCore, Vector3.zero, new Vector2(.23f, .23f), Palette.Ink);
             cue.localRotation = Quaternion.Euler(0, 0, 45);
-            cueSpark = Ellipse("Cue spark", impactCue, new Vector3(0, 0, -.02f), new Vector2(.18f, .18f), Palette.Gold, 4).GetComponent<MeshRenderer>();
+            cueSpark = Ellipse("Cue spark", cueCore, new Vector3(0, 0, -.02f), new Vector2(.18f, .18f), Palette.Gold, 4).GetComponent<MeshRenderer>();
+            approachRing = ApproachRing(impactCue);
             impactCue.gameObject.SetActive(false);
 
             for (int i = 0; i < 6; i++)
@@ -1049,7 +1059,7 @@ namespace ProjectDW.Presentation
             foreach(var ring in painterDamageRings) { ring.State.Clear(); ring.Arc.gameObject.SetActive(false); }
             foreach(var ring in painterHealthRings) if(ring) { ring.SetParent(world,false); ring.gameObject.SetActive(false); }
             foreach(var hero in heroes) if(hero) Release(hero.gameObject);
-            heroes.Clear(); homes.Clear(); brushes.Clear();pressPunchPainter=-1;painterRigs.Clear(); allyEffects.Clear();painterShades.Clear();
+            heroes.Clear(); homes.Clear(); brushes.Clear();brushTrails.Clear();pressPunchPainter=-1;painterRigs.Clear(); allyEffects.Clear();painterShades.Clear();
             for(int i=0;i<colors.Count;i++)
             {
                 Pigment pigment=colors[i]; Color color=Palette.PigmentColor(pigment);
@@ -1068,7 +1078,7 @@ namespace ProjectDW.Presentation
                 else Ellipse("Beret",doll,new Vector3(-.03f,1.53f,-.06f),new Vector2(.35f,.15f),color);
                 Ellipse("Eye",doll,new Vector3(.15f,1.26f,-.07f),new Vector2(.027f,.033f),Palette.Ink,10);
                 var brush = Root("Brush grip", doll, new Vector3(.32f, .55f, -.09f));
-                brushes.Add(brush);
+                brushes.Add(brush); CreateBrushTrail(brush,color);
                 Polygon("Brush",brush,Vector3.zero,Palette.Moon,new Vector2(0,0),new Vector2(.07f,-.02f),new Vector2(.43f,.9f),new Vector2(.35f,.92f));
                 Polygon("Brush tip",brush,new Vector3(0,0,-.01f),color,new Vector2(.32f,.86f),new Vector2(.46f,.82f),new Vector2(.48f,1.15f));
                 for(int leg=0;leg<2;leg++) rig.Feet[leg]=Ellipse("Boot",doll,new Vector3(-.18f+leg*.34f,.05f,-.05f),new Vector2(.14f,.1f),Palette.Ink,12);
@@ -1425,6 +1435,59 @@ namespace ProjectDW.Presentation
         static readonly Vector3[] DiamondSlots={new Vector3(-5.60f,0,1.05f),new Vector3(-3.20f,0,1.05f),new Vector3(-4.05f,0,-1.65f),new Vector3(-1.65f,0,-1.65f)};
         static Vector3 FormationHome(int index,int count)
             => count<=DiamondSlots.Length && index>=0 && index<DiamondSlots.Length ? DiamondSlots[index] : new Vector3(-5.7f+index*1.28f,0,index%2==0 ? .65f : -1.45f);
+        Transform cueCore, approachRing;
+        readonly List<TrailRenderer> brushTrails=new List<TrailRenderer>();
+        const float ApproachLead=.45f;
+        // A ring that closes onto the contact point and lands exactly at the beat; the diamond core still marks the window.
+        Transform ApproachRing(Transform parent)
+        {
+            var root=Root("Approach ring",parent,new Vector3(0,0,.01f));
+            const int segments=40;const float outer=.17f,inner=.14f;
+            var vertices=new Vector3[(segments+1)*2];var indices=new int[segments*6];
+            for(int i=0;i<=segments;i++)
+            {
+                float a=i/(float)segments*Mathf.PI*2;var d=new Vector3(Mathf.Cos(a),Mathf.Sin(a),0);
+                vertices[i*2]=d*outer;vertices[i*2+1]=d*inner;
+                if(i<segments){int v=i*2,k=i*6;indices[k]=v;indices[k+1]=v+2;indices[k+2]=v+1;indices[k+3]=v+1;indices[k+4]=v+2;indices[k+5]=v+3;}
+            }
+            var mesh=new Mesh{name="Approach ring",hideFlags=HideFlags.DontSave,vertices=vertices,triangles=indices};mesh.RecalculateBounds();owned.Add(mesh);
+            root.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
+            var renderer=root.gameObject.AddComponent<MeshRenderer>();renderer.sharedMaterial=Mat(Palette.Gold);
+            renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;renderer.receiveShadows=false;
+            return root;
+        }
+        void PoseCue(Vector3 position,bool awaiting,double elapsed,double target)
+        {
+            if(!impactCue) return;
+            impactCue.position=position;
+            bool ring=awaiting && elapsed>=target-ApproachLead;
+            impactCue.gameObject.SetActive(ring);
+            if(!ring) return;
+            if(cueCore) cueCore.gameObject.SetActive(elapsed>=target-CombatModel.GoodWindow);
+            if(approachRing)
+            {
+                float remaining=Mathf.Clamp01((float)((target-elapsed)/ApproachLead));
+                approachRing.localScale=Vector3.one*(1+2.6f*remaining);
+            }
+        }
+        void CreateBrushTrail(Transform brush,Color color)
+        {
+            var tip=Root("Brush trail",brush,new Vector3(.42f,1.0f,-.03f));
+            var trail=tip.gameObject.AddComponent<TrailRenderer>();
+            trail.sharedMaterial=Mat(Color.Lerp(color,Palette.Paper,.12f));
+            trail.time=.13f;trail.minVertexDistance=.03f;trail.widthMultiplier=.16f;
+            trail.widthCurve=AnimationCurve.Linear(0,1,1,0);trail.numCapVertices=4;
+            trail.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;trail.receiveShadows=false;
+            trail.emitting=false;
+            brushTrails.Add(trail);
+        }
+        void SetBrushTrail(int painterIndex,bool on,int comboLevel)
+        {
+            if(painterIndex<0 || painterIndex>=brushTrails.Count || !brushTrails[painterIndex]) return;
+            var trail=brushTrails[painterIndex];
+            if(on) trail.widthMultiplier=.16f*(1+.22f*Mathf.Min(comboLevel,4));
+            trail.emitting=on;
+        }
         bool skillSwing;
         int pressPunchPainter=-1;
         float pressPunchAge=1,pressPunchPower;
@@ -1522,9 +1585,8 @@ namespace ProjectDW.Presentation
             var coil=Quaternion.Slerp(Quaternion.identity,ComboWindup(motion,0),windup);
             PoseAttackBody(attacker,motion,0,windup,swing);
             brush.localRotation=Quaternion.Slerp(coil,ContactBrushRotation(attacker,motion,0),swing);
-            if (!impactCue) return;
-            impactCue.position = brush.TransformPoint(new Vector3(.45f, 1.10f, -.28f));
-            impactCue.gameObject.SetActive(awaitingInput && elapsed >= target - CombatModel.GoodWindow);
+            SetBrushTrail(attacker,swing>.12f,0);
+            PoseCue(brush.TransformPoint(new Vector3(.45f, 1.10f, -.28f)),awaitingInput,elapsed,target);
         }
 
         public IEnumerator FinishPlayerSwing(TurnResult result,Action onContact=null,Func<int,int,bool> onStrikePart=null,Func<TurnResult> currentStrike=null,AttackBeatTiming beat=null)
@@ -1537,6 +1599,8 @@ namespace ProjectDW.Presentation
             int hits=onStrikePart!=null && result.Source!=AttackSource.Counter && result.ActorIndex>=0 ? encounter.Painters[result.ActorIndex].Definition.AttackHits : 1;
             var motion=result.ActorIndex>=0 ? encounter.Painters[result.ActorIndex].Definition.AttackMotion : PainterAttackMotion.Heavy;
             bool InvokeSingleContact(){onContact?.Invoke();return encounter==null || encounter.Enemies[result.TargetIndex].Alive;}
+            // Consecutive Perfect hits in one swing raise the impact step by step (presentation only).
+            int comboLevel=0;double lastContact=ActiveClock;
             for(int part=0;part<hits;part++)
             {
                 if(part>0)
@@ -1559,17 +1623,17 @@ namespace ProjectDW.Presentation
                             brush.localPosition=Vector3.Lerp(hand,desiredHand,Mathf.SmoothStep(0,1,t));
                             brush.localRotation=Quaternion.Slerp(coil,ContactBrushRotation(attacker,motion,part),strike);PosePainterLimbs(attacker,brush.localPosition,motion==PainterAttackMotion.Heavy ? 1 : 0,1);
                         }
-                        if(impactCue)
-                        {
-                            impactCue.position=brush.TransformPoint(new Vector3(.45f,1.1f,-.28f));
-                            impactCue.gameObject.SetActive(beat!=null && beat.Awaiting && beat.Elapsed>=beat.Target-CombatModel.GoodWindow);
-                        }
+                        if(beat!=null)PoseCue(brush.TransformPoint(new Vector3(.45f,1.1f,-.28f)),beat.Awaiting,beat.Elapsed,beat.Target);
+                        SetBrushTrail(attacker,strike>.1f,comboLevel);
                     }
                     if(beat!=null)
                     {
                         while(paused)yield return null;
-                        beat.Begin(part,encounter.Painters[result.ActorIndex].Definition.FollowupContactSeconds(part));
-                        while(!beat.Ready){if(paused){yield return null;continue;}Pose(Mathf.Clamp01((float)(beat.Elapsed/beat.Target)),beat.Awaiting);yield return null;}
+                        // The beat counts from the previous contact, so hit-stop and follow-through sit inside one steady interval.
+                        beat.Begin(part,encounter.Painters[result.ActorIndex].Definition.FollowupContactSeconds(part),Time.unscaledTimeAsDouble-(ActiveClock-lastContact));
+                        double openedAt=beat.Elapsed;
+                        float PoseTime()=>Mathf.Clamp01((float)((beat.Elapsed-openedAt)/Math.Max(.05,beat.Target-openedAt)));
+                        while(!beat.Ready){if(paused){yield return null;continue;}Pose(PoseTime(),beat.Awaiting);yield return null;}
                         Pose(1,false);beat.Finish();
                     }
                     else
@@ -1580,6 +1644,8 @@ namespace ProjectDW.Presentation
                 }
                 bool alive=onStrikePart!=null ? onStrikePart(part,hits) : InvokeSingleContact();
                 var hit=currentStrike!=null ? currentStrike() : result;
+                lastContact=ActiveClock;
+                comboLevel=hit.Grade==TimingGrade.Perfect ? comboLevel+1 : 0;
                 if(impactCue)impactCue.gameObject.SetActive(false);
                 float floorPower=hit.Source==AttackSource.Counter ? .16f : hit.Source==AttackSource.Skill ? .70f : hit.Strength==PaintStrength.Weak ? .28f : .42f;
                 if(hit.IncomingPercent>0)StampFloorPaint(enemyHome,Palette.PigmentColor(hit.Actor),floorPower*(hit.Critical ? 1.18f : 1)*(part==hits-1 || !alive ? 1 : .55f));
@@ -1590,6 +1656,11 @@ namespace ProjectDW.Presentation
                 if(counter && hit.Grade==TimingGrade.Perfect)impact*=1.35f;
                 lastHitColors[result.TargetIndex]=Palette.PigmentColor(hit.Actor);
                 if(encounter!=null && !encounter.Enemies[result.TargetIndex].Alive) impact*=1.16f;
+                if(hits>1 && comboLevel>=2)
+                {
+                    impact*=1+.16f*Mathf.Min(comboLevel-1,3);
+                    feedback?.Emit(ImpactShape.Spread,AttackContactPoint(motion,part)+Vector3.back*.62f,Palette.PigmentColor(hit.Actor),.35f+.15f*Mathf.Min(comboLevel,4));
+                }
                 if(hit.Critical && (part==hits-1 || !alive))feedback?.EmitCritical(shape,AttackContactPoint(motion,part)+Vector3.back*.55f,Palette.PigmentColor(hit.Actor),impact);
                 else feedback?.Emit(shape,AttackContactPoint(motion,part)+Vector3.back*.55f,Palette.PigmentColor(hit.Actor),impact);
                 feedback?.KickAs(EnemyArt(enemy),impact,1,hit.Critical ? ImpactMotion.Critical : counter ? ImpactMotion.Counter : ImpactMotion.Hit);
@@ -1614,6 +1685,7 @@ namespace ProjectDW.Presentation
                 if(!alive)break;
             }
             ClearStroke();
+            SetBrushTrail(attacker,false,0);
             if (attacker >= 0 && heroes[attacker] && brush)
             {
                 var hero = heroes[attacker];
@@ -1826,8 +1898,7 @@ namespace ProjectDW.Presentation
                 bool canStillPress = awaitingInput();
                 if (impactCue)
                 {
-                    impactCue.position = partyContact + new Vector3(.24f, .15f, -.16f);
-                    impactCue.gameObject.SetActive(canStillPress && elapsed >= contact - CombatModel.GoodWindow);
+                    PoseCue(partyContact + new Vector3(.24f, .15f, -.16f),canStillPress,elapsed,contact);
                 }
                 if (elapsed >= contact && (!canStillPress || elapsed >= contact + CombatModel.GoodWindow)) break;
                 yield return null;
