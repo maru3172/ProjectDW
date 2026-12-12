@@ -693,6 +693,8 @@ namespace ProjectDW.Combat
         }
         void PlayImpact(TurnResult result,bool finishing=true)
         {
+            // Pure blast: a low second layer of the burst gives the single-color hit its weight.
+            if(result.Reaction?.IsPure==true && SoundEnabled && comboSfx && pureBurst){comboSfx.pitch=.72f;comboSfx.PlayOneShot(pureBurst,.85f);}
             // Chain finisher: every further mixed reaction in the turn rings higher and louder.
             if(result.ChainStep>=2 && SoundEnabled && comboSfx && burstHit)
             {comboSfx.pitch=Mathf.Min(1.7f,1+.15f*(result.ChainStep-1));comboSfx.PlayOneShot(burstHit,Mathf.Min(1,.55f+.15f*(result.ChainStep-1)));}

@@ -205,6 +205,8 @@ namespace ProjectDW.Combat
         public const int BaseDamage = 6;
         // Chain finisher multiplier by step: 2nd different mixed reaction x1.25, 3rd and later x1.5.
         public static double ChainPotency(int step) => step>=3 ? 1.5 : step==2 ? 1.25 : 1;
+        // Pure single-color reactions: one heavy blast, as strong as a full chain.
+        public const double PurePotency = 1.5;
         public const int TurnActionLimit = 3;
         public const double PaintWashAmount = 25;
         int? comboDamageOverride;
@@ -651,6 +653,8 @@ namespace ProjectDW.Combat
             // Chain finisher: each new, different mixed reaction in one player turn raises the whole reaction (damage and
             // every effect) by ChainPotency. Pure single-color reactions stay out of the chain; they are already the strongest blasts.
             int chainStep=0,chainBonus=0;
+            // Pure single-color stacks land as one heavy blast: the whole reaction is raised by PurePotency.
+            if(reaction!=null && reaction.IsPure && source!=AttackSource.Counter && PurePotency!=1)reaction=reaction.WithPotency(PurePotency);
             if(reaction!=null && !reaction.IsPure && source!=AttackSource.Counter && chainedReactions.Add(ChainKey(reaction.Recipe)))
             {
                 chainStep=chainedReactions.Count;double potency=ChainPotency(chainStep);

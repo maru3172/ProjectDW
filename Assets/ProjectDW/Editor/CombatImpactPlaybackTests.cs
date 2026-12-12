@@ -154,12 +154,12 @@ namespace ProjectDW.Editor
                 model.SelectPainter(0);Check(model.BeginTiming(),"prepare full gauge basic contact");var playback=new CombatImpactPlayback(model);
                 Check(model.TryResolve(grade,out var result),"plan a saturation-triggering basic hit");
                 int basic=grade==TimingGrade.Perfect ? 12 : 9;
-                Check(result.Contact!=null && result.Contact.Result.Outgoing==basic && result.Steps[0].Outgoing==20,"base timing damage and pure-color damage are independent");
-                Check(result.Outgoing==basic+20 && !result.Steps[0].Critical,"the total includes one basic hit and the automatic reaction adds no Perfect label");
+                Check(result.Contact!=null && result.Contact.Result.Outgoing==basic && result.Steps[0].Outgoing==(int)Math.Round(20*CombatModel.PurePotency,MidpointRounding.AwayFromZero),"base timing damage and pure-color damage are independent");
+                Check(result.Outgoing==basic+(int)Math.Round(20*CombatModel.PurePotency,MidpointRounding.AwayFromZero) && !result.Steps[0].Critical,"the total includes one basic hit and the automatic reaction adds no Perfect label");
                 playback.Defer(result);Check(model.Target.Health==190,"damage is deferred until physical contact");
                 Check(playback.ApplyContact() && model.Target.Health==190-basic && model.Target.PaintPercent==100,"basic damage and full paint arrive together before the color effect");
                 Check(!playback.ApplyContact(),"the full-gauge basic hit cannot be delivered twice");
-                Check(playback.ApplyTarget(0) && model.Target.Health==190-basic-20,"the color burst applies only its own later damage");
+                Check(playback.ApplyTarget(0) && model.Target.Health==190-basic-(int)Math.Round(20*CombatModel.PurePotency,MidpointRounding.AwayFromZero),"the color burst applies only its own later damage");
             }
             foreach(double paint in new[]{0d,70d})
             foreach(var grade in new[]{TimingGrade.Good,TimingGrade.Perfect})
@@ -176,8 +176,8 @@ namespace ProjectDW.Editor
                 Check(model.Target.Health==190-skill && model.Target.PaintPercent==paint+45,"skill HP and paint change in the same callback");
                 if(result.Contact!=null)
                 {
-                    Check(result.Steps[0].Reaction!=null && result.Steps[0].Outgoing==20,"color effect follows and excludes skill damage");
-                    Check(playback.ApplyTarget(0) && model.Target.Health==190-skill-20 && model.Target.PaintPercent==15,"only the color effect consumes saturation and leaves overflow");
+                    Check(result.Steps[0].Reaction!=null && result.Steps[0].Outgoing==(int)Math.Round(20*CombatModel.PurePotency,MidpointRounding.AwayFromZero),"color effect follows and excludes skill damage");
+                    Check(playback.ApplyTarget(0) && model.Target.Health==190-skill-(int)Math.Round(20*CombatModel.PurePotency,MidpointRounding.AwayFromZero) && model.Target.PaintPercent==15,"only the color effect consumes saturation and leaves overflow");
                 }
             }
             return $"PASS: {passed} impact delivery assertions across {scenarios} scenarios; no early HP/support, independent recipients, idempotent contacts, exact final rules, lethal chains.";

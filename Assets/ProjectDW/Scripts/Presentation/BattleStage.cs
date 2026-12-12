@@ -825,19 +825,28 @@ namespace ProjectDW.Presentation
                 if(step>=3)
                 {
                     feedback?.Emit(ImpactShape.Bloom,landing+Vector3.back*.74f,Color.Lerp(color,Palette.Gold,.35f),.8f+.3f*chain);
-                    if(hitEnemy)feedback?.KickAs(EnemyArt(hitEnemy),1.1f+.25f*chain,1,ImpactMotion.Critical);
                 }
                 if(step>=4)feedback?.Emit(ImpactShape.Blast,landing+Vector3.back*.76f,color,1.1f+.25f*chain);
+            }
+            // Pure single-color stack: one heavy blast - layered burst, the strongest recoil and a short weighty hold below.
+            if(result.Reaction?.IsPure==true && overrideKind==null)
+            {
+                feedback?.Emit(ImpactShape.Wave,landing+Vector3.back*.7f,color,1.9f);
+                feedback?.Emit(ImpactShape.Bloom,landing+Vector3.back*.74f,color,1.6f);
+                feedback?.Emit(ImpactShape.Blast,landing+Vector3.back*.76f,Color.Lerp(color,Palette.Ink,.15f),1.8f);
             }
             if(overrideKind==null && result.Recipe?.Vulnerability>0 && shape!=ImpactShape.Fracture)
                 feedback?.Emit(ImpactShape.Fracture,landing+Vector3.back*.62f,Palette.PigmentColor(Pigment.Purple),power*.5f);
             bool heavyHit=result.Reaction!=null || result.Critical;
             float hurtPower=result.Reaction!=null ? profile.Recoil*multiplier : power;
+            // The one recoil per hit carries the extra weight of a chain step (3+) or a pure blast.
+            if(overrideKind==null && result.ChainStep>=3)hurtPower=Mathf.Max(hurtPower,1.1f+.25f*Mathf.Min(result.ChainStep-1,4));
+            if(overrideKind==null && result.Reaction?.IsPure==true)hurtPower=Mathf.Max(hurtPower,2.2f);
             feedback?.KickAs(EnemyArt(hitEnemy),hurtPower,1,heavyHit ? ImpactMotion.Critical : ImpactMotion.Hit);
             if(onImpact!=null && result.Reaction!=null && overrideKind==null && hitEnemy)
                 StampFloorPaint(hitEnemy.localPosition,color,Mathf.Min(1.35f,power*.65f));
             if(lethal && overrideKind==null)BeginEffectDefeat(hitEnemy);
-            if(result.Reaction?.IsPure==true && overrideKind==null)yield return Animate(.045f,t=>{});
+            if(result.Reaction?.IsPure==true && overrideKind==null)yield return Animate(.07f,t=>{});
             yield return Animate(result.Reaction!=null ? .46f : .36f,t=>
             {
                 float push=heavyHit ? .75f : .5f;

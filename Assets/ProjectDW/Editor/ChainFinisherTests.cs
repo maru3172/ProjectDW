@@ -74,6 +74,7 @@ namespace ProjectDW.Editor
             var pure=Fresh();
             var pureStep=ReactionStep(Strike(pure,0,colors[0]));
             Check(pureStep.Reaction!=null && pureStep.Reaction.IsPure && pureStep.ChainStep==0 && pureStep.ChainBonus==0 && pure.ChainedReactionCount==0,"a pure reaction neither joins nor advances the chain");
+            Check(pureStep.Reaction.Potency==CombatModel.PurePotency,"a pure reaction always lands with the pure blast multiplier");
             var afterPure=ReactionStep(Strike(pure,1,Other(1,1)));
             Check(afterPure.ChainStep==1 && afterPure.ChainBonus==0,"the first mixed reaction after a pure one still starts the chain");
 

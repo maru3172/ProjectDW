@@ -125,9 +125,9 @@ namespace ProjectDW.Editor
                 Check((result.Splashes.Count>0)==PainterRoster.Get(id).AreaSkill,"only designated specialist skills are area attacks");
             }
             var nativeYellow=Fresh(); Paint(nativeYellow,0,Pigment.Yellow,90); Hit(nativeYellow,1,TimingGrade.Miss,AttackSource.Normal);
-            Check(nativeYellow.Painters.All(p=>p.Shield==20) && nativeYellow.Enemies[1].Paint==null,"yellow saturation protects the full party without hitting neighbors");
+            Check(nativeYellow.Painters.All(p=>p.Shield==(int)Math.Round(20*CombatModel.PurePotency,MidpointRounding.AwayFromZero)) && nativeYellow.Enemies[1].Paint==null,"yellow saturation protects the full party without hitting neighbors");
             var nativeWhite=Fresh(); foreach(var p in nativeWhite.Painters) Set(p,"Health",10); Paint(nativeWhite,0,Pigment.White,90); Hit(nativeWhite,3,TimingGrade.Miss,AttackSource.Normal);
-            Check(nativeWhite.Painters.All(p=>p.Health==22) && nativeWhite.Enemies[1].Paint==null,"white saturation heals all four plus Soi's passive without spread");
+            Check(nativeWhite.Painters.All(p=>p.Health==Math.Min(PainterState.MaxHealth,10+(int)Math.Round(10*CombatModel.PurePotency,MidpointRounding.AwayFromZero)+2)) && nativeWhite.Enemies[1].Paint==null,"white saturation heals all four plus Soi's passive without spread");
             var nativeBlue=Fresh(); Paint(nativeBlue,0,Pigment.Blue,90); var blueHit=Hit(nativeBlue,2,TimingGrade.Miss,AttackSource.Normal);
             Check(blueHit.Stopped && blueHit.Splashes.Count==0 && nativeBlue.Enemies[1].DamageReduction==0,"blue saturation suppresses exactly one enemy");
             var noah=Fresh(); Paint(noah,0,Pigment.Yellow,30); Check(Hit(noah,1).IncomingPercent==45 && noah.Target.PaintPercent==75,"Noah fills an existing matching color fifteen faster");
@@ -154,11 +154,11 @@ namespace ProjectDW.Editor
             foreach(Pigment a in Enum.GetValues(typeof(Pigment))) foreach(Pigment b in Enum.GetValues(typeof(Pigment)))
                 if(a!=b) Check(CombatModel.FindRecipe(a,b)!=null && CombatModel.FindRecipe(a,b)==CombatModel.FindRecipe(b,a),"complete symmetric seven-color recipe lookup");
             var amber=Fresh(12,3,7,11); Paint(amber,0,Pigment.Orange,90); var burn=Hit(amber,0,TimingGrade.Miss,AttackSource.Normal);
-            Check(burn.Reaction.IsPure && amber.Target.Burn==10 && amber.Target.BurnTurns==2 && burn.Splashes.Count==0,"orange saturation applies two stronger burn ticks, not an area explosion");
+            Check(burn.Reaction.IsPure && amber.Target.Burn==(int)Math.Round(8*CombatModel.PurePotency,MidpointRounding.AwayFromZero)+2 && amber.Target.BurnTurns==2 && burn.Splashes.Count==0,"orange saturation applies two stronger burn ticks, not an area explosion");
             var sprout=Fresh(14,3,7,11); Set(sprout.Painters[0],"Health",5); Paint(sprout,0,Pigment.Green,90); var absorb=Hit(sprout,0,TimingGrade.Miss,AttackSource.Normal);
-            Check(sprout.Painters[0].Health==20 && sprout.Painters[0].Shield==8 && absorb.Splashes.Count==0,"green saturation restores the caster plus Sprout passive");
+            Check(sprout.Painters[0].Health==Math.Min(PainterState.MaxHealth,5+(int)Math.Round(12*CombatModel.PurePotency,MidpointRounding.AwayFromZero)+3) && sprout.Painters[0].Shield==(int)Math.Round(8*CombatModel.PurePotency,MidpointRounding.AwayFromZero) && absorb.Splashes.Count==0,"green saturation restores the caster plus Sprout passive");
             var violet=Fresh(16,3,7,11); Paint(violet,0,Pigment.Purple,90); var mark=Hit(violet,0,TimingGrade.Miss,AttackSource.Normal);
-            Check(violet.Target.ExposureBonus==16 && mark.Splashes.Count==0,"purple saturation and Engrave build a single-target weak spot");
+            Check(violet.Target.ExposureBonus==(int)Math.Round(12*CombatModel.PurePotency,MidpointRounding.AwayFromZero)+4 && mark.Splashes.Count==0,"purple saturation and Engrave build a single-target weak spot");
             var alchemy=Fresh(17,3,7,11); Paint(alchemy,0,Pigment.White,70); var residue=Hit(alchemy,0);
             Check(alchemy.Target.Paint==Pigment.Purple && alchemy.Target.PaintPercent>=10 && residue.Reaction!=null,"Alchemy keeps its finishing pigment after a mixture");
             var regen=Fresh(14,3,7,11); Paint(regen,0,Pigment.Yellow,70); foreach(var ally in regen.Painters) Set(ally,"Health",10); Hit(regen,0);
