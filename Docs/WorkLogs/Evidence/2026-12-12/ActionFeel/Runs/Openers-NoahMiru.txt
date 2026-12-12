@@ -1,0 +1,6 @@
+노아 Cross hits=2 firstTarget=0.88s pressedEarly=0ms grades=Perfect!/Perfect! awaitingAfter=False
+노아 Cross hits=2 firstTarget=0.88s pressedEarly=50ms grades=Perfect!/Perfect! awaitingAfter=False
+노아 Cross hits=2 firstTarget=0.88s pressedEarly=90ms grades=Perfect!/Perfect! awaitingAfter=False
+미루 Sweep hits=2 firstTarget=0.98s pressedEarly=0ms grades=Perfect!/Perfect! awaitingAfter=False
+미루 Sweep hits=2 firstTarget=0.98s pressedEarly=50ms grades=Perfect!/Perfect! awaitingAfter=False
+미루 Sweep hits=2 firstTarget=0.98s pressedEarly=90ms grades=Perfect!/Perfect! awaitingAfter=False
