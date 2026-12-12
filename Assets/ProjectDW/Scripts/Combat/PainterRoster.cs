@@ -19,7 +19,7 @@ namespace ProjectDW.Combat
         public int AttackHits { get; }
         public double AttackContactSeconds => AttackMotion==PainterAttackMotion.Heavy ? 1.06 : AttackMotion==PainterAttackMotion.Thrust ? .82 : AttackMotion==PainterAttackMotion.Rapid ? .78 : AttackMotion==PainterAttackMotion.Sweep ? .98 : .88;
         // Follow-up hits keep one steady beat, measured from the previous contact (hit-stop included).
-        public double FollowupContactSeconds(int part) => AttackMotion==PainterAttackMotion.Rapid ? .38 : .44;
+        public double FollowupContactSeconds(int part) => AttackMotion==PainterAttackMotion.Rapid ? .50 : .56;
         public PainterPassive Passive { get; }
         public bool AreaSkill => Passive==PainterPassive.Overflow || Passive==PainterPassive.Undertow;
         public string SkillDescription

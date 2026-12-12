@@ -23,13 +23,16 @@ namespace ProjectDW.Combat
         public Action Changed;
         public double Elapsed => Math.Max(0,(paused ? pauseAt : Time.unscaledTimeAsDouble)-started);
         public double End => Target+CombatModel.GoodWindow;
-        public bool Awaiting => Open && !Grade.HasValue;
-        public bool Ready => Open && (Grade.HasValue && Elapsed>=Target || Elapsed>=End);
+        // AutoGrade: after a Perfect first hit the follow-ups land by themselves on the beat with this grade.
+        public TimingGrade? AutoGrade { get; set; }
+        public bool Awaiting => Open && !Grade.HasValue && !AutoGrade.HasValue;
+        // A press lands at once (no wait for the contact time); an auto beat lands on its target.
+        public bool Ready => Open && (Grade.HasValue || AutoGrade.HasValue && Elapsed>=Target || Elapsed>=End);
         public void Begin(int part,double target){Begin(part,target,Time.unscaledTimeAsDouble);}
         // startedAt lets a follow-up beat count from the previous contact, so a hit-stop never pushes the rhythm back.
         public void Begin(int part,double target,double startedAt){Part=part;Target=target;started=Math.Min(startedAt,Time.unscaledTimeAsDouble);Grade=null;Open=true;Changed?.Invoke();}
         public void Submit(){if(!Awaiting || Elapsed>=End)return;Grade=CombatModel.JudgeAt(Elapsed,Target);Changed?.Invoke();}
-        public void Finish(){Grade=Grade ?? TimingGrade.Miss;Open=false;Changed?.Invoke();}
+        public void Finish(){Grade=Grade ?? AutoGrade ?? TimingGrade.Miss;Open=false;Changed?.Invoke();}
         public void Cancel(){Open=false;Grade=null;Changed?.Invoke();}
         public void SetPaused(bool value)
         {if(paused==value)return;if(value)pauseAt=Time.unscaledTimeAsDouble;else started+=Time.unscaledTimeAsDouble-pauseAt;paused=value;}
@@ -111,7 +114,8 @@ namespace ProjectDW.Combat
                 double elapsed=TimingElapsed;
                 if (timingKey) QueueAttackInput();
                 stage.PosePlayerSwing(elapsed, AwaitingAttackInput);
-                if (elapsed >= AttackTargetSeconds && pendingGrade.HasValue)
+                // The press is the contact: resolve as soon as a grade is queued (the grade still comes from the press time).
+                if (pendingGrade.HasValue)
                     Resolve(pendingGrade.Value);
                 else if (elapsed >= AttackTargetSeconds+CombatModel.GoodWindow)
                     Resolve(TimingGrade.Miss);
@@ -270,7 +274,7 @@ namespace ProjectDW.Combat
             stage.PosePlayerSwing(AttackTargetSeconds,false);
             var combo=new ComboAttackPlayback(Model);
             if(!combo.TryBegin(grade,usingSkill,out var result))return;
-            usingSkill=false;activeCombo=combo;attackBeat.Cancel();ActivePainterIndex=result.ActorIndex;ResolvedTurns++;
+            usingSkill=false;activeCombo=combo;attackBeat.Cancel();attackBeat.AutoGrade=grade==TimingGrade.Perfect ? TimingGrade.Perfect : (TimingGrade?)null;ActivePainterIndex=result.ActorIndex;ResolvedTurns++;
             AppliedPaint=null;LastJudgment="";LastMessage=$"{Model.Painters[result.ActorIndex].Name} · 1/{combo.HitCount}타";
             Refresh();StartCoroutine(Present(result,true,null,combo));
         }
